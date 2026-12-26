@@ -1,4 +1,4 @@
-// QuimiQuadro Studio — Lógica Principal Blindada
+// QuimiQuadro Studio — Lógica Principal (Tabela Periódica Rica: Linus Pauling, Estado Físico e Eletronegatividade)
 (function () {
   const state = {
     mode: 'off', // 'off' | 'theory' | 'lab'
@@ -90,7 +90,6 @@
     updateStatus(`Modo: ${label}`, 'Ferramenta: Nenhuma (Selecione à esquerda)', 'Quadro pronto. Escolha caneta, vidraria ou estrutura.');
   }
 
-  // Expõe globalmente para garantir funcionamento do onclick no HTML
   window.setMode = setMode;
   window.selectTool = selectTool;
 
@@ -107,14 +106,32 @@
     return {
       x: (e.clientX - rect.left) * (canvas.width / rect.width),
       y: (e.clientY - rect.top) * (canvas.height / rect.height),
-      pressure: e.pressure || 0.5
+      pressure: e.pressure && e.pressure > 0 ? e.pressure : 0.5
     };
+  }
+
+  function configureStroke(ctx, pressure) {
+    ctx.strokeStyle = state.color;
+    ctx.fillStyle = state.color;
+    ctx.lineCap = state.penTip === 'calligraphy' ? 'butt' : 'round';
+    ctx.lineJoin = 'round';
+
+    if (state.tool === 'marker') {
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = state.penSize * 4;
+    } else {
+      ctx.globalAlpha = 1;
+      const pressureFactor = state.penTip === 'fine' ? 0.7 : (0.75 + pressure * 0.6);
+      ctx.lineWidth = Math.max(1.5, state.penSize * pressureFactor);
+    }
   }
 
   function startDraw(e) {
     if (state.mode === 'off' || state.tool === 'none') return;
+    if (e.cancelable) e.preventDefault();
 
     const canvas = getActiveCanvas();
+    const ctx = getActiveCtx();
     const pt = getCoords(e, canvas);
 
     if (state.tool === 'text') {
@@ -125,60 +142,108 @@
       return;
     }
 
+    if (canvas.setPointerCapture && e.pointerId !== undefined) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+
     state.isDrawing = true;
     state.points = [pt];
     saveSnapshot(state.layer);
+
+    if (state.tool === 'eraser') {
+      eraseAt(ctx, pt);
+      return;
+    }
+
+    ctx.save();
+    configureStroke(ctx, pt.pressure);
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, ctx.lineWidth / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function eraseAt(ctx, pt) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, state.penSize * 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   function moveDraw(e) {
     if (!state.isDrawing) return;
+    if (e.cancelable) e.preventDefault();
+
     const canvas = getActiveCanvas();
     const ctx = getActiveCtx();
     const pt = getCoords(e, canvas);
     state.points.push(pt);
 
     if (state.tool === 'eraser') {
+      const prev = state.points[state.points.length - 2] || pt;
       ctx.save();
       ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineWidth = state.penSize * 6;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, state.penSize * 3, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(pt.x, pt.y);
+      ctx.stroke();
       ctx.restore();
       return;
     }
 
-    if (state.points.length < 3) return;
     const len = state.points.length;
-    const p1 = state.points[len - 3];
-    const p2 = state.points[len - 2];
-    const p3 = state.points[len - 1];
-
-    const mid1 = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-    const mid2 = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
-
     ctx.save();
-    ctx.strokeStyle = state.color;
-    ctx.lineCap = state.penTip === 'calligraphy' ? 'butt' : 'round';
-    ctx.lineJoin = 'round';
+    configureStroke(ctx, pt.pressure);
+    ctx.beginPath();
 
-    if (state.tool === 'marker') {
-      ctx.globalAlpha = 0.28;
-      ctx.lineWidth = state.penSize * 4;
-    } else {
-      const pressureFactor = state.penTip === 'fine' ? 0.7 : (0.7 + pt.pressure * 0.8);
-      ctx.lineWidth = state.penSize * pressureFactor;
+    if (len === 2) {
+      const p0 = state.points[0];
+      const p1 = state.points[1];
+      const mid = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(mid.x, mid.y);
+    } else if (len >= 3) {
+      const p1 = state.points[len - 3];
+      const p2 = state.points[len - 2];
+      const p3 = state.points[len - 1];
+      const mid1 = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      const mid2 = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
+      ctx.moveTo(mid1.x, mid1.y);
+      ctx.quadraticCurveTo(p2.x, p2.y, mid2.x, mid2.y);
     }
 
-    ctx.beginPath();
-    ctx.moveTo(mid1.x, mid1.y);
-    ctx.quadraticCurveTo(p2.x, p2.y, mid2.x, mid2.y);
     ctx.stroke();
     ctx.restore();
   }
 
-  function endDraw() {
+  function endDraw(e) {
     if (!state.isDrawing) return;
     state.isDrawing = false;
+
+    const canvas = getActiveCanvas();
+    if (canvas && canvas.releasePointerCapture && e && e.pointerId !== undefined) {
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+
+    if (state.tool !== 'eraser' && state.points.length >= 2) {
+      const ctx = getActiveCtx();
+      const len = state.points.length;
+      const prev = state.points[len - 2];
+      const last = state.points[len - 1];
+      const mid = { x: (prev.x + last.x) / 2, y: (prev.y + last.y) / 2 };
+
+      ctx.save();
+      configureStroke(ctx, last.pressure);
+      ctx.beginPath();
+      ctx.moveTo(mid.x, mid.y);
+      ctx.lineTo(last.x, last.y);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (state.tool === 'smart-shape' && state.points.length > 5) {
       beautifyShape(state.points);
@@ -303,7 +368,9 @@
       startY = e.clientY;
       origX = parseFloat(el.style.left);
       origY = parseFloat(el.style.top);
-      el.setPointerCapture(e.pointerId);
+      if (el.setPointerCapture && e.pointerId !== undefined) {
+        try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      }
     });
 
     el.addEventListener('pointermove', (e) => {
@@ -317,6 +384,44 @@
     el.addEventListener('pointerup', () => dragging = false);
     objectsLayer.appendChild(el);
   }
+
+  // Cálculo automático da Distribuição Eletrônica (Diagrama de Linus Pauling)
+  function getElectronConfig(z) {
+    const subshells = [
+      ['1s', 2], ['2s', 2], ['2p', 6], ['3s', 2], ['3p', 6],
+      ['4s', 2], ['3d', 10], ['4p', 6], ['5s', 2], ['4d', 10],
+      ['5p', 6], ['6s', 2], ['4f', 14], ['5d', 10], ['6p', 6],
+      ['7s', 2], ['5f', 14], ['6d', 10], ['7p', 6]
+    ];
+    let remaining = z;
+    const parts = [];
+    for (const [orb, cap] of subshells) {
+      if (remaining <= 0) break;
+      const fill = Math.min(remaining, cap);
+      parts.push(`${orb}<sup>${fill}</sup>`);
+      remaining -= fill;
+    }
+    return parts.join(' ');
+  }
+
+  // Estado Físico a 25 °C (CNTP)
+  function getPhysicalState(z) {
+    if (z === 35 || z === 80) return 'Líquido';
+    if ([1, 2, 7, 8, 9, 10, 17, 18, 36, 54, 86, 118].includes(z)) return 'Gasoso';
+    if (z >= 104) return 'Sintético';
+    return 'Sólido';
+  }
+
+  // Eletronegatividade de Pauling
+  const electronegativityMap = {
+    1:2.20, 3:0.98, 4:1.57, 5:2.04, 6:2.55, 7:3.04, 8:3.44, 9:3.98,
+    11:0.93, 12:1.31, 13:1.61, 14:1.90, 15:2.19, 16:2.58, 17:3.16,
+    19:0.82, 20:1.00, 21:1.36, 22:1.54, 23:1.63, 24:1.66, 25:1.55, 26:1.83, 27:1.88, 28:1.91, 29:1.90, 30:1.65, 31:1.81, 32:2.01, 33:2.18, 34:2.55, 35:2.96, 36:3.00,
+    37:0.82, 38:0.95, 39:1.22, 40:1.33, 41:1.60, 42:2.16, 43:1.90, 44:2.20, 45:2.28, 46:2.20, 47:1.93, 48:1.69, 49:1.78, 50:1.96, 51:2.05, 52:2.10, 53:2.66, 54:2.60,
+    55:0.79, 56:0.89, 57:1.10, 58:1.12, 59:1.13, 60:1.14, 61:1.13, 62:1.17, 63:1.20, 64:1.20, 65:1.10, 66:1.22, 67:1.23, 68:1.24, 69:1.25, 70:1.10, 71:1.27,
+    72:1.30, 73:1.50, 74:2.36, 75:1.90, 76:2.20, 77:2.20, 78:2.28, 79:2.54, 80:2.00, 81:1.62, 82:2.33, 83:2.02, 84:2.00, 85:2.20, 86:2.20,
+    87:0.70, 88:0.90, 89:1.10, 90:1.30, 91:1.50, 92:1.38, 93:1.36, 94:1.28, 95:1.13, 96:1.28, 97:1.30, 98:1.30, 99:1.30, 100:1.30, 101:1.30, 102:1.30, 103:1.30
+  };
 
   const elements118 = [
     [1,'H','Hidrogênio','1.008',1,1,'nonmetal'],[2,'He','Hélio','4.0026',18,1,'noble'],
@@ -349,7 +454,26 @@
       cell.style.gridRow = row;
       cell.innerHTML = `<span class="el-z">${z}</span><span class="el-sym">${sym}</span><span class="el-name">${name}</span>`;
       cell.addEventListener('click', () => {
-        createBoardItem(`<div class="ptable-card-item ${fam}" style="color:#0f172a;"><span class="num">${z}</span><span class="sym">${sym}</span><span class="el-title">${name}</span><span class="mass">${mass}</span></div>`, 300, 180);
+        const config = getElectronConfig(z);
+        const physState = getPhysicalState(z);
+        const en = electronegativityMap[z] !== undefined ? electronegativityMap[z].toFixed(2) : 'N/D';
+        const cardHTML = `
+          <div class="ptable-card-item ${fam}" style="width:185px; height:auto; min-height:132px; padding:8px 10px; color:#0f172a; text-align:left; align-items:stretch;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:0.8rem; font-weight:800;">Z = ${z}</span>
+              <span style="font-size:0.75rem; font-weight:700;">${mass} u</span>
+            </div>
+            <div style="text-align:center; margin:2px 0;">
+              <div style="font-size:1.75rem; font-weight:900; line-height:1.1;">${sym}</div>
+              <div style="font-size:0.78rem; font-weight:700;">${name}</div>
+            </div>
+            <div style="font-size:0.68rem; border-top:1px solid rgba(15,23,42,0.2); padding-top:4px; margin-top:4px; line-height:1.35;">
+              <div><strong>Estado (25°C):</strong> ${physState}</div>
+              <div><strong>Eletroneg.:</strong> ${en}</div>
+              <div style="margin-top:2px;"><strong>Pauling:</strong> ${config}</div>
+            </div>
+          </div>`;
+        createBoardItem(cardHTML, 280, 160);
         document.getElementById('modal-ptable').classList.add('hidden');
       });
       ptableGrid.appendChild(cell);
@@ -426,7 +550,7 @@
       canvas.addEventListener('pointerdown', startDraw);
       canvas.addEventListener('pointermove', moveDraw);
       canvas.addEventListener('pointerup', endDraw);
-      canvas.addEventListener('pointerleave', endDraw);
+      canvas.addEventListener('pointercancel', endDraw);
     });
 
     const btnUndo = document.getElementById('btn-undo');
