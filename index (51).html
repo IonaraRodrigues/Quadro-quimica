@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuimiQuadro Studio — Quadro Interativo de Química</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="theme-light">
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <span class="logo-icon">⚗️</span>
+      <h1>QuimiQuadro <span>Studio</span></h1>
+    </div>
+
+    <nav class="mode-switcher" aria-label="Modo de Aula">
+      <button id="btn-mode-off" class="mode-btn active" data-mode="off" title="Desligar quadro">
+        ⏻ Quadro Apagado
+      </button>
+      <button id="btn-mode-theory" class="mode-btn" data-mode="theory" title="Ativar modo Aula Teórica">
+        📘 Aula Teórica
+      </button>
+      <button id="btn-mode-lab" class="mode-btn" data-mode="lab" title="Ativar modo Aula de Laboratório">
+        🧪 Aula de Laboratório
+      </button>
+    </nav>
+
+    <div class="global-controls">
+      <div class="control-group" title="Camada ativa para desenho e edição">
+        <label for="layer-select">Camada:</label>
+        <select id="layer-select" aria-label="Selecionar Camada">
+          <option value="notes">✍️ Anotações</option>
+          <option value="base">🔬 Bancada / Esquema</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <button id="btn-zoom-out" title="Diminuir Zoom" aria-label="Diminuir Zoom">➖</button>
+        <span id="zoom-label">100%</span>
+        <button id="btn-zoom-in" title="Ampliar Zoom" aria-label="Ampliar Zoom">➕</button>
+        <button id="btn-zoom-reset" title="Resetar Zoom" aria-label="Resetar Zoom">🎯</button>
+      </div>
+
+      <div class="control-group">
+        <button id="btn-theme" title="Alternar Modo Diurno/Noturno" aria-label="Alternar Modo Diurno e Noturno">🌙</button>
+        <button id="btn-contrast" title="Alto Contraste (Acessibilidade)" aria-label="Alto Contraste">👁️</button>
+        <button id="btn-font-scale" title="Aumentar Texto da Interface" aria-label="Aumentar Fonte">A+</button>
+      </div>
+
+      <div class="control-group">
+        <button id="btn-export-png" class="btn-accent" title="Baixar imagem PNG">🖼️ PNG</button>
+        <button id="btn-export-pdf" class="btn-accent" title="Exportar / Imprimir PDF">📄 PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside id="sidebar" class="sidebar hidden" aria-label="Ferramentas do Quadro">
+      <section class="tool-section">
+        <h3>Caneta & Caligrafia</h3>
+        <div class="tool-grid">
+          <button class="tool-btn" data-tool="none" title="Apenas selecionar / mover objetos">👆 Selecionar</button>
+          <button class="tool-btn" data-tool="pen" title="Caneta com suavização caligráfica">✒️ Caneta</button>
+          <button class="tool-btn" data-tool="marker" title="Marca-texto translúcido">🖍️ Marcador</button>
+          <button class="tool-btn" data-tool="smart-shape" title="Transforma rabiscos em linhas e círculos perfeitos">✨ Forma Perfeita</button>
+          <button class="tool-btn" data-tool="text" title="Inserir texto / fórmula">🔤 Texto</button>
+          <button class="tool-btn" data-tool="eraser" title="Borracha">🧽 Borracha</button>
+        </div>
+
+        <div class="pen-options">
+          <label>Ponta:
+            <select id="pen-tip">
+              <option value="round">Redonda (Suave)</option>
+              <option value="calligraphy">Caligráfica (Chanfrada)</option>
+              <option value="fine">Técnica Fina (0.5mm)</option>
+            </select>
+          </label>
+          <label>Espessura:
+            <input type="range" id="pen-size" min="2" max="24" value="4" />
+          </label>
+        </div>
+
+        <div class="color-palette" id="color-palette" aria-label="Paleta de Cores">
+          <button class="color-swatch active" data-color="#1e293b" style="background:#1e293b" title="Preto Grafite"></button>
+          <button class="color-swatch" data-color="#ffffff" style="background:#ffffff" title="Branco Giz"></button>
+          <button class="color-swatch" data-color="#2563eb" style="background:#2563eb" title="Azul Cobalto"></button>
+          <button class="color-swatch" data-color="#dc2626" style="background:#dc2626" title="Vermelho Ácido"></button>
+          <button class="color-swatch" data-color="#16a34a" style="background:#16a34a" title="Verde Indicador"></button>
+          <button class="color-swatch" data-color="#d97706" style="background:#d97706" title="Âmbar / Chama"></button>
+          <button class="color-swatch" data-color="#9333ea" style="background:#9333ea" title="Violeta Permanganato"></button>
+          <input type="color" id="custom-color" value="#0ea5e9" title="Escolher qualquer cor" />
+        </div>
+
+        <div class="action-row">
+          <button id="btn-undo" title="Desfazer último traço">↩️ Desfazer</button>
+          <button id="btn-clear-layer" title="Limpar camada atual">🗑️ Limpar Camada</button>
+        </div>
+      </section>
+
+      <section id="panel-theory" class="tool-section mode-panel hidden">
+        <h3>Química Teórica</h3>
+        <div class="tool-grid">
+          <button id="btn-open-ptable" class="feature-btn">📅 Tabela Periódica (118)</button>
+          <button id="btn-open-balancer" class="feature-btn">⚖️ Balanceador & Massa</button>
+        </div>
+
+        <h4>Estruturas & Símbolos (Clique para inserir)</h4>
+        <div class="stamp-grid" id="theory-stamps">
+          <button class="stamp-btn" data-stamp="benzene">⬡ Anel Benzênico</button>
+          <button class="stamp-btn" data-stamp="cyclohexane">⬡ Ciclo-hexano</button>
+          <button class="stamp-btn" data-stamp="arrow-rxn">⟶ Reação</button>
+          <button class="stamp-btn" data-stamp="arrow-eq">⇌ Equilíbrio</button>
+          <button class="stamp-btn" data-stamp="delta">Δ Calor</button>
+          <button class="stamp-btn" data-stamp="orbital">∞ Orbital p</button>
+        </div>
+      </section>
+
+      <section id="panel-lab" class="tool-section mode-panel hidden">
+        <h3>Laboratório de Química</h3>
+        
+        <h4>Montagens Prontas (1 Clique)</h4>
+        <div class="preset-list">
+          <button class="preset-btn" data-preset="distillation">🔥 Destilação Simples</button>
+          <button class="preset-btn" data-preset="titration">💧 Titulação Ácido-Base</button>
+          <button class="preset-btn" data-preset="solution">🧪 Preparo de Solução</button>
+          <button class="preset-btn" data-preset="soxhlet-setup">🌿 Extração Soxhlet</button>
+        </div>
+
+        <h4>Vidrarias & Equipamentos</h4>
+        <div class="stamp-grid" id="lab-stamps">
+          <button class="stamp-btn" data-stamp="beaker">🥛 Béquer</button>
+          <button class="stamp-btn" data-stamp="erlenmeyer">📐 Erlenmeyer</button>
+          <button class="stamp-btn" data-stamp="volumetric">⚗️ Balão Volumétrico</button>
+          <button class="stamp-btn" data-stamp="round-flask">🔮 Balão Fundo Redondo</button>
+          <button class="stamp-btn" data-stamp="burette">📏 Bureta</button>
+          <button class="stamp-btn" data-stamp="pipette">💉 Pipeta</button>
+          <button class="stamp-btn" data-stamp="graduated-cyl">🧪 Proveta</button>
+          <button class="stamp-btn" data-stamp="condenser">❄️ Condensador</button>
+          <button class="stamp-btn" data-stamp="funnel">🔻 Funil Separação</button>
+          <button class="stamp-btn" data-stamp="test-tube">🧫 Tubo de Ensaio</button>
+          <button class="stamp-btn" data-stamp="soxhlet">🌿 Extrator Soxhlet</button>
+          <button class="stamp-btn" data-stamp="bunsen">🔥 Bico de Bunsen</button>
+          <button class="stamp-btn" data-stamp="hotplate">♨️ Agitador c/ Aquec.</button>
+          <button class="stamp-btn" data-stamp="phmeter">📟 pHmetro Digital</button>
+          <button class="stamp-btn" data-stamp="hood">💨 Capela de Exaustão</button>
+          <button class="stamp-btn" data-stamp="mortar">🥣 Almofariz e Pistilo</button>
+          <button class="stamp-btn" data-stamp="stand">🏗️ Suporte Universal</button>
+          <button class="stamp-btn" data-stamp="scale">⚖️ Balança Analítica</button>
+          <button class="stamp-btn" data-stamp="thermometer">🌡️ Termômetro</button>
+        </div>
+
+        <h4>Cor do Reagente (para Vidrarias)</h4>
+        <div class="reagent-colors">
+          <button class="reagent-swatch active" data-reagent="rgba(56, 189, 248, 0.45)" style="background:#38bdf8" title="Água / Solução Incolor"></button>
+          <button class="reagent-swatch" data-reagent="rgba(244, 63, 94, 0.55)" style="background:#f43f5e" title="Fenolftaleína Rosa / Ácido"></button>
+          <button class="reagent-swatch" data-reagent="rgba(168, 85, 247, 0.6)" style="background:#a855f7" title="Permanganato de Potássio"></button>
+          <button class="reagent-swatch" data-reagent="rgba(234, 179, 8, 0.55)" style="background:#eab308" title="Alaranjado de Metila / Cromato"></button>
+          <button class="reagent-swatch" data-reagent="rgba(34, 197, 94, 0.55)" style="background:#22c55e" title="Solução de Níquel / Cobre"></button>
+        </div>
+      </section>
+    </aside>
+
+    <section class="board-container" id="board-container">
+      <div id="standby-screen" class="standby-overlay">
+        <div class="standby-card">
+          <div class="standby-icon">⚗️</div>
+          <h2>QuimiQuadro Studio — Desligado</h2>
+          <p>Para iniciar sua aula com foco total, selecione o modo desejado na barra superior ou abaixo:</p>
+          <div class="standby-actions">
+            <button class="start-btn theory" onclick="setMode('theory')">📘 Iniciar Aula Teórica</button>
+            <button class="start-btn lab" onclick="setMode('lab')">🧪 Iniciar Aula de Laboratório</button>
+          </div>
+          <small>Dica: O quadro permanece bloqueado contra toques acidentais até que você selecione uma ferramenta.</small>
+        </div>
+      </div>
+
+      <div id="canvas-viewport" class="canvas-viewport">
+        <div id="canvas-stage" class="canvas-stage">
+          <canvas id="canvas-base" width="1600" height="1000"></canvas>
+          <div id="objects-layer" class="objects-layer"></div>
+          <canvas id="canvas-notes" width="1600" height="1000"></canvas>
+        </div>
+      </div>
+
+      <div class="statusbar" id="statusbar">
+        <span id="status-mode">Modo: Desligado</span>
+        <span id="status-tool">Ferramenta: Nenhuma (Trava de segurança ativa)</span>
+        <span id="status-hint">Selecione uma ferramenta à esquerda para escrever ou montar.</span>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal-ptable" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ptable-title">
+    <div class="modal-content modal-large">
+      <div class="modal-header">
+        <h3 id="ptable-title">Tabela Periódica (118 Elementos) — Clique para enviar ao quadro</h3>
+        <button class="close-modal" data-close="modal-ptable">✖</button>
+      </div>
+      <div class="ptable-legend">
+        <span class="leg nonmetal">Não metais</span>
+        <span class="leg alkali">Metais alcalinos</span>
+        <span class="leg alkaline">Alcalino-terrosos</span>
+        <span class="leg transition">Metais de transição</span>
+        <span class="leg post-transition">Outros metais</span>
+        <span class="leg metalloid">Semimetais</span>
+        <span class="leg halogen">Halogênios</span>
+        <span class="leg noble">Gases nobres</span>
+        <span class="leg lanthanide">Lantanídeos</span>
+        <span class="leg actinide">Actinídeos</span>
+      </div>
+      <div id="ptable-grid" class="ptable-grid"></div>
+    </div>
+  </div>
+
+  <div id="modal-balancer" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="balancer-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="balancer-title">Balanceador & Cálculo Estequiométrico</h3>
+        <button class="close-modal" data-close="modal-balancer">✖</button>
+      </div>
+      <div class="modal-body">
+        <label for="eq-input">Digite a equação química (ex: <code>C3H8 + O2 -> CO2 + H2O</code>):</label>
+        <div class="input-row">
+          <input type="text" id="eq-input" placeholder="Fe + O2 -> Fe2O3" value="C3H8 + O2 -> CO2 + H2O" />
+          <button id="btn-run-balance" class="btn-accent">Balancear</button>
+        </div>
+        <div id="balance-result" class="result-box"></div>
+        <button id="btn-send-eq-board" class="btn-accent hidden">📌 Enviar Equação Balanceada para o Quadro</button>
+
+        <hr />
+        <h4>Calculadora Rápida de Massa Molar</h4>
+        <div class="input-row">
+          <input type="text" id="molar-input" placeholder="Ex: H2SO4, NaCl, C6H12O6" value="H2SO4" />
+          <button id="btn-calc-molar">Calcular</button>
+        </div>
+        <div id="molar-result" class="result-box"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
