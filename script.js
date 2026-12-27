@@ -1,758 +1,350 @@
-// QuimiQuadro Studio — Lógica Principal (Tabela Periódica Rica: Linus Pauling, Estado Físico e Eletronegatividade)
-(function () {
-  const state = {
-    mode: 'off', // 'off' | 'theory' | 'lab'
-    tool: 'none', // Trava de segurança ativa até selecionar ferramenta
-    layer: 'notes', // 'notes' | 'base'
-    color: '#1e293b',
-    reagentColor: 'rgba(56, 189, 248, 0.45)',
-    penSize: 4,
-    penTip: 'round',
-    zoom: 1,
-    fontScale: 1,
-    isDrawing: false,
-    points: [],
-    history: { notes: [], base: [] }
+(function(){
+  const S = {
+    modo:'desligado', ferramenta:'nenhuma', camada:'notas', cor:'#1e293b',
+    reagent:'rgba(56,189,248,0.45)', tamanho:4, ponta:'arredondada',
+    zoom:1, fonte:1, desenhar:false, pts:[], hist:{notas:[],base:[]}
   };
+  let cBase, xBase, cNotes, xNotes, objLayer, standby, sidebar, pTheory, pLab, stage, vp;
 
-  let canvasBase, ctxBase, canvasNotes, ctxNotes, objectsLayer, standbyScreen, sidebar, panelTheory, panelLab, stage;
-
-  function init() {
-    canvasBase = document.getElementById('canvas-base');
-    ctxBase = canvasBase ? canvasBase.getContext('2d') : null;
-    canvasNotes = document.getElementById('canvas-notes');
-    ctxNotes = canvasNotes ? canvasNotes.getContext('2d') : null;
-    objectsLayer = document.getElementById('objects-layer');
-    standbyScreen = document.getElementById('standby-screen');
-    sidebar = document.getElementById('sidebar');
-    panelTheory = document.getElementById('panel-theory');
-    panelLab = document.getElementById('panel-lab');
-    stage = document.getElementById('canvas-stage');
-
-    if (canvasBase && canvasNotes) {
-      saveSnapshot('base');
-      saveSnapshot('notes');
-    }
-
-    bindEvents();
-    buildPeriodicTable();
+  função init(){
+    cBase=document.getElementById('canvas-base'); xBase=cBase?.getContext('2d');
+    cNotes=document.getElementById('canvas-notes'); xNotes=cNotes?.getContext('2d');
+    objLayer=document.getElementById('objects-layer');
+    standby=document.getElementById('standby-screen');
+    sidebar=document.getElementById('sidebar');
+    pTheory=document.getElementById('panel-theory');
+    pLab=document.getElementById('panel-lab');
+    stage=document.getElementById('canvas-stage');
+    vp=document.getElementById('canvas-viewport');
+    if(cBase&&cNotes){ snap('base'); snap('notes'); }
+    bind(); buildPTable();
   }
 
-  function updateStatus(modeText, toolText, hintText) {
-    const elMode = document.getElementById('status-mode');
-    const elTool = document.getElementById('status-tool');
-    const elHint = document.getElementById('status-hint');
-    if (modeText && elMode) elMode.textContent = modeText;
-    if (toolText && elTool) elTool.textContent = toolText;
-    if (hintText && elHint) elHint.textContent = hintText;
+  função status(m,t,h){
+    if(m) document.getElementById('status-mode').textContent=m;
+    if(t) document.getElementById('status-tool').textContent=t;
+    if(h) document.getElementById('status-hint').textContent=h;
   }
 
-  function selectTool(toolName) {
-    state.tool = toolName;
-    document.querySelectorAll('.tool-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.tool === toolName);
-    });
-
-    if (!canvasBase || !canvasNotes) return;
-
-    if (toolName === 'none') {
-      canvasBase.style.pointerEvents = 'none';
-      canvasNotes.style.pointerEvents = 'none';
-      updateStatus(null, 'Ferramenta: Selecionar / Mover (Escrita travada)', 'Arraste objetos no quadro ou escolha uma caneta.');
-    } else {
-      canvasBase.style.pointerEvents = state.layer === 'base' ? 'auto' : 'none';
-      canvasNotes.style.pointerEvents = state.layer === 'notes' ? 'auto' : 'none';
-      updateStatus(null, `Ferramenta Ativa: ${toolName.toUpperCase()}`, 'Clique e arraste no quadro para desenhar.');
+  função selectTool(tool){
+    S.tool=ferramenta;
+    document.querySelectorAll('.tool-btn,.fs-tool-btn').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));
+    if(!cBase||!cNotes) return;
+    if(tool==='none'){
+      cBase.style.pointerEvents='none'; cNotes.style.pointerEvents='none';
+      status(null,'Ferramenta: Selecionar / Mover','Arraste cartões ou vitrines no quadro.');
+    }else{
+      cBase.style.pointerEvents=S.layer==='base'?'auto':'none';
+      cNotes.style.pointerEvents=S.layer==='notes'?'auto':'none';
+      status(null,`Ferramenta Ativa: ${tool.toUpperCase()}`,'Clique e arraste no quadro para desenhar.');
     }
   }
 
-  function setMode(newMode) {
-    state.mode = newMode;
-    document.querySelectorAll('.mode-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.mode === newMode);
-    });
-
-    if (newMode === 'off') {
-      if (standbyScreen) standbyScreen.classList.remove('hidden');
-      if (sidebar) sidebar.classList.add('hidden');
-      selectTool('none');
-      updateStatus('Modo: Quadro Apagado', 'Ferramenta: Bloqueada', 'Selecione um modo para iniciar.');
-      return;
+  função setMode(m){
+    S.mode=m;
+    document.querySelectorAll('.mode-btn').forEach(b=>b.classList.toggle('active',b.dataset.mode===m));
+    if(m==='off'){
+      standby?.classList.remove('hidden'); sidebar?.classList.add('hidden'); selectTool('none');
+      status('Modo: Quadro Apagado','Ferramenta: Bloqueada','Selecione um modo para iniciar.');
+      retornar;
     }
-
-    if (standbyScreen) standbyScreen.classList.add('hidden');
-    if (sidebar) sidebar.classList.remove('hidden');
-    if (panelTheory) panelTheory.classList.toggle('hidden', newMode !== 'theory');
-    if (panelLab) panelLab.classList.toggle('hidden', newMode !== 'lab');
-
-    selectTool('none');
-    const label = newMode === 'theory' ? 'Aula Teórica' : 'Aula de Laboratório';
-    updateStatus(`Modo: ${label}`, 'Ferramenta: Nenhuma (Selecione à esquerda)', 'Quadro pronto. Escolha caneta, vidraria ou estrutura.');
+    standby?.classList.add('hidden'); sidebar?.classList.remove('hidden');
+    pTheory?.classList.toggle('hidden',m!=='theory');
+    pLab?.classList.toggle('hidden',m!=='lab');
+    selectTool('nenhum');
+    status(`Modo: ${m==='theory'?'Aula Teórica':'Aula de Laboratório'}`,'Ferramenta: Nenhuma','Escolha caneta, vidraria ou estrutura.');
   }
+  window.setMode=setMode; window.selectTool=selectTool;
 
-  window.setMode = setMode;
-  window.selectTool = selectTool;
-
-  function getActiveCanvas() {
-    return state.layer === 'base' ? canvasBase : canvasNotes;
-  }
-
-  function getActiveCtx() {
-    return state.layer === 'base' ? ctxBase : ctxNotes;
-  }
-
-  function getCoords(e, canvas) {
-    const rect = canvas.getBoundingClientRect();
-    return {
-      x: (e.clientX - rect.left) * (canvas.width / rect.width),
-      y: (e.clientY - rect.top) * (canvas.height / rect.height),
-      pressure: e.pressure && e.pressure > 0 ? e.pressure : 0.5
+  função center(){
+    if(!vp||!stage) return {x:700,y:420};
+    const vr=vp.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+    retornar {
+      x:Math.round(Math.max(80,Math.min(1380,(vr.left+vr.width/2-sr.left)/S.zoom-90))),
+      y:Math.round(Math.max(80,Math.min(820,(vr.top+vr.height/2-sr.top)/S.zoom-70)))
     };
   }
 
-  function configureStroke(ctx, pressure) {
-    ctx.strokeStyle = state.color;
-    ctx.fillStyle = state.color;
-    ctx.lineCap = state.penTip === 'calligraphy' ? 'butt' : 'round';
-    ctx.lineJoin = 'round';
+  const aC=()=>S.layer==='base'?cBase:cNotes;
+  const aX=()=>S.layer==='base'?xBase:xNotes;
+  const coords=(e,c)=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*(c.width/r.width),y:(e.clientY-r.top)*(c.height/r.height),p:e.pressure>0?e.pressure:0.5};};
 
-    if (state.tool === 'marker') {
-      ctx.globalAlpha = 0.28;
-      ctx.lineWidth = state.penSize * 4;
-    } else {
-      ctx.globalAlpha = 1;
-      const pressureFactor = state.penTip === 'fine' ? 0.7 : (0.75 + pressure * 0.6);
-      ctx.lineWidth = Math.max(1.5, state.penSize * pressureFactor);
-    }
+  function style(ctx,p){
+    ctx.strokeStyle=S.color; ctx.fillStyle=S.color;
+    ctx.lineCap=S.tip==='calligraphy'?'butt':'round'; ctx.lineJoin='round';
+    if(S.tool==='marker'){ctx.globalAlpha=0.28;ctx.lineWidth=S.size*4;}
+    else{ctx.globalAlpha=1;ctx.lineWidth=Math.max(1.5,S.size*(S.tip==='fine'?0.7:0.75+p*0.6));}
   }
 
-  function startDraw(e) {
-    if (state.mode === 'off' || state.tool === 'none') return;
-    if (e.cancelable) e.preventDefault();
-
-    const canvas = getActiveCanvas();
-    const ctx = getActiveCtx();
-    const pt = getCoords(e, canvas);
-
-    if (state.tool === 'text') {
-      const txt = prompt('Digite o texto ou fórmula (ex: H₂SO₄, ΔH = -285 kJ/mol):');
-      if (txt) {
-        createBoardItem(`<div style="font-size:24px; font-weight:700; color:${state.color}; padding:4px 8px;">${txt}</div>`, pt.x, pt.y);
-      }
-      return;
+  função down(e){
+    if(S.mode==='off'||S.tool==='none') return;
+    if(e.cancelable) e.preventDefault();
+    const c=aC(), ctx=aX(), pt=coords(e,c);
+    if(S.tool==='text'){
+      const t=prompt('Digite o texto ou fórmula (ex: H₂SO₄, ΔH = -285 kJ/mol):');
+      if(t) addItem(`<div style="font-size:24px;font-weight:700;color:${S.color};padding:4px 8px;">${t}</div>`,pt.x,pt.y);
+      retornar;
     }
-
-    if (canvas.setPointerCapture && e.pointerId !== undefined) {
-      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    }
-
-    state.isDrawing = true;
-    state.points = [pt];
-    saveSnapshot(state.layer);
-
-    if (state.tool === 'eraser') {
-      eraseAt(ctx, pt);
-      return;
-    }
-
-    ctx.save();
-    configureStroke(ctx, pt.pressure);
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, ctx.lineWidth / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    try{c.setPointerCapture(e.pointerId);}catch(_){}
+    S.draw=true; S.pts=[pt]; snap(S.layer);
+    if(S.tool==='eraser'){erase(ctx,pt);return;}
+    ctx.save(); style(ctx,pt.p); ctx.beginPath(); ctx.arc(pt.x,pt.y,ctx.lineWidth/2,0,Math.PI*2); ctx.fill(); ctx.restore();
   }
 
-  function eraseAt(ctx, pt) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, state.penSize * 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  função apagar(ctx,pt){
+    ctx.save(); ctx.globalCompositeOperation='destination-out';
+    ctx.beginPath(); ctx.arc(pt.x,pt.y,S.size*3,0,Math.PI*2); ctx.fill(); ctx.restore();
   }
 
-  function moveDraw(e) {
-    if (!state.isDrawing) return;
-    if (e.cancelable) e.preventDefault();
-
-    const canvas = getActiveCanvas();
-    const ctx = getActiveCtx();
-    const pt = getCoords(e, canvas);
-    state.points.push(pt);
-
-    if (state.tool === 'eraser') {
-      const prev = state.points[state.points.length - 2] || pt;
-      ctx.save();
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.lineWidth = state.penSize * 6;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(prev.x, prev.y);
-      ctx.lineTo(pt.x, pt.y);
-      ctx.stroke();
-      ctx.restore();
-      return;
+  função move(e){
+    if(!S.draw) return;
+    if(e.cancelable) e.preventDefault();
+    const c=aC(), ctx=aX(), pt=coords(e,c); S.pts.push(pt);
+    if(S.tool==='eraser'){
+      const pr=S.pts[S.pts.length-2]||pt;
+      ctx.save(); ctx.globalCompositeOperation='destination-out'; ctx.lineWidth=S.size*6; ctx.lineCap='round';
+      ctx.beginPath(); ctx.moveTo(pr.x,pr.y); ctx.lineTo(pt.x,pt.y); ctx.stroke(); ctx.restore(); return;
     }
-
-    const len = state.points.length;
-    ctx.save();
-    configureStroke(ctx, pt.pressure);
-    ctx.beginPath();
-
-    if (len === 2) {
-      const p0 = state.points[0];
-      const p1 = state.points[1];
-      const mid = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
-      ctx.moveTo(p0.x, p0.y);
-      ctx.lineTo(mid.x, mid.y);
-    } else if (len >= 3) {
-      const p1 = state.points[len - 3];
-      const p2 = state.points[len - 2];
-      const p3 = state.points[len - 1];
-      const mid1 = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-      const mid2 = { x: (p2.x + p3.x) / 2, y: (p2.y + p3.y) / 2 };
-      ctx.moveTo(mid1.x, mid1.y);
-      ctx.quadraticCurveTo(p2.x, p2.y, mid2.x, mid2.y);
+    const l = S.pts.length; ctx.save(); style(ctx, pt.p); ctx.beginPath();
+    if(l===2){const p0=S.pts[0],p1=S.pts[1];ctx.moveTo(p0.x,p0.y);ctx.lineTo((p0.x+p1.x)/2,(p0.y+p1.y)/2);}
+    senão se (l>=3){
+      const p1=S.pts[l-3],p2=S.pts[l-2],p3=S.pts[l-1];
+      ctx.moveTo((p1.x+p2.x)/2,(p1.y+p2.y)/2);
+      ctx.quadraticCurveTo(p2.x,p2.y,(p2.x+p3.x)/2,(p2.y+p3.y)/2);
     }
-
-    ctx.stroke();
-    ctx.restore();
+    ctx.stroke(); ctx.restore();
   }
 
-  function endDraw(e) {
-    if (!state.isDrawing) return;
-    state.isDrawing = false;
-
-    const canvas = getActiveCanvas();
-    if (canvas && canvas.releasePointerCapture && e && e.pointerId !== undefined) {
-      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+  função up(e){
+    if(!S.draw) return;
+    S.draw=false;
+    try{aC().releasePointerCapture(e.pointerId);}catch(_){}
+    if(S.tool!=='eraser'&&S.pts.length>=2){
+      const ctx=aX(), l=S.pts.length, pr=S.pts[l-2], la=S.pts[l-1];
+      ctx.save(); style(ctx,la.p); ctx.beginPath(); ctx.moveTo((pr.x+la.x)/2,(pr.y+la.y)/2); ctx.lineTo(la.x,la.y); ctx.stroke(); ctx.restore();
     }
-
-    if (state.tool !== 'eraser' && state.points.length >= 2) {
-      const ctx = getActiveCtx();
-      const len = state.points.length;
-      const prev = state.points[len - 2];
-      const last = state.points[len - 1];
-      const mid = { x: (prev.x + last.x) / 2, y: (prev.y + last.y) / 2 };
-
-      ctx.save();
-      configureStroke(ctx, last.pressure);
-      ctx.beginPath();
-      ctx.moveTo(mid.x, mid.y);
-      ctx.lineTo(last.x, last.y);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    if (state.tool === 'smart-shape' && state.points.length > 5) {
-      beautifyShape(state.points);
-    }
-    state.points = [];
+    if(S.tool==='smart-shape'&&S.pts.length>5) shape(S.pts);
+    S.pts=[];
   }
 
-  function beautifyShape(pts) {
-    const ctx = getActiveCtx();
-    restoreLastSnapshot(state.layer, false);
-    saveSnapshot(state.layer);
-
-    const first = pts[0];
-    const last = pts[pts.length - 1];
-    const distEnds = Math.hypot(last.x - first.x, last.y - first.y);
-
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    pts.forEach(p => {
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.y > maxY) maxY = p.y;
-    });
-
-    const width = maxX - minX;
-    const height = maxY - minY;
-    const diag = Math.hypot(width, height);
-
-    ctx.save();
-    ctx.strokeStyle = state.color;
-    ctx.lineWidth = state.penSize;
-    ctx.lineCap = 'round';
-
-    if (distEnds < diag * 0.25 && diag > 30) {
-      const cx = (minX + maxX) / 2;
-      const cy = (minY + maxY) / 2;
-      const r = (width + height) / 4;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.stroke();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(first.x, first.y);
-      ctx.lineTo(last.x, last.y);
-      ctx.stroke();
-    }
-    ctx.restore();
+  função forma(pts){
+    const ctx=aX(); undo(S.layer,false); snap(S.layer);
+    const f=pts[0], l=pts[pts.length-1], d=Math.hypot(lx-fx,ly-fy);
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+    pts.forEach(p=>{x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);});
+    const w=x1-x0, h=y1-y0, dg=Math.hypot(w,h);
+    ctx.save(); ctx.strokeStyle=S.color; ctx.lineWidth=S.size; ctx.lineCap='round'; ctx.beginPath();
+    if(d<dg*0.25&&dg>30) ctx.arc((x0+x1)/2,(y0+y1)/2,(w+h)/4,0,Math.PI*2);
+    else{ctx.moveTo(fx,fy);ctx.lineTo(lx,ly);}
+    ctx.stroke(); ctx.restore();
   }
 
-  function saveSnapshot(layerName) {
-    const canvas = layerName === 'base' ? canvasBase : canvasNotes;
-    if (!canvas) return;
-    state.history[layerName].push(canvas.toDataURL());
-    if (state.history[layerName].length > 20) state.history[layerName].shift();
+  function snap(l){const c=l==='base'?cBase:cNotes;if(!c)return;S.hist[l].push(c.toDataURL());if(S.hist[l].length>20)S.hist[l].shift();}
+  função undo(l,pop=true){
+    const st=S.hist[l]; if(!st?.length) return;
+    const u=pop?st.pop():st[st.length-1], c=l==='base'?cBase:cNotes, ctx=l==='base'?xBase:xNotes, img=new Image();
+    img.onload=()=>{ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(img,0,0);}; img.src=u;
   }
 
-  function restoreLastSnapshot(layerName, pop = true) {
-    const stack = state.history[layerName];
-    if (!stack || stack.length === 0) return;
-    const dataUrl = pop ? stack.pop() : stack[stack.length - 1];
-    const canvas = layerName === 'base' ? canvasBase : canvasNotes;
-    const ctx = layerName === 'base' ? ctxBase : ctxNotes;
-    const img = new Image();
-    img.onload = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0);
+  função svg(t){
+    const q=S.reagent, s='#334155', c=S.color;
+    const m={
+      béquer:`<svg width="90" height="110" viewBox="0 0 90 110"><path d="M18 15V95Q18 102 25 102H65Q72 102 72 95V15" fill="none" stroke="${s}" stroke-width="3"/><rect x="20" y="55" width="50" height="45" fill="${q}"/><path d="M25 40H40M25 60H40M25 80H40" stroke="${s}" stroke-width="2"/><text x="24" y="12" font-size="10" fill="${s}">Béquer</text></svg>`,
+      Erlenmeyer:`<svg width="100" height="115" viewBox="0 0 100 115"><polygon points="38,15 62,15 62,38 85,100 15,100 38,38" fill="none" stroke="${s}" stroke-width="3"/><polygon points="27,70 73,70 83,98 17,98" fill="${q}"/><text x="20" y="12" font-size="10" fill="${s}">Erlenmeyer</text></svg>`,
+      volumetric:`<svg width="95" height="125" viewBox="0 0 95 125"><circle cx="47" cy="85" r="30" fill="${q}" stroke="${s}" stroke-width="3"/><rect x="41" y="15" width="12" height="42" fill="none" stroke="${s}" stroke-width="3"/><line x1="36" y1="35" x2="58" y2="35" stroke="#dc2626" stroke-width="2"/><text x="15" y="12" font-size="10" fill="${s}">Balão Vol.</text></svg>`,
+      'frasco redondo':`<svg width="95" height="115" viewBox="0 0 95 115"><circle cx="47" cy="75" r="32" fill="${q}" stroke="${s}" stroke-width="3"/><rect x="40" y="15" width="14" height="30" fill="none" stroke="${s}" stroke-width="3"/></svg>`,
+      bureta:`<svg width="50" height="170" viewBox="0 0 50 170"><rect x="18" y="10" width="14" height="120" fill="${q}" stroke="${s}" stroke-width="2.5"/><line x1="10" y1="138" x2="40" y2="138" stroke="#dc2626" stroke-width="4"/><polygon points="21,130 29,130 ​​25,162" fill="${s}"/></svg>`,
+      pipeta:`<svg width="40" height="150" viewBox="0 0 40 150"><line x1="20" y1="10" x2="20" y2="140" stroke="${s}" stroke-width="3"/><ellipse cx="20" cy="75" rx="9" ry="22" fill="${q}" stroke="${s}" stroke-width="2.5"/></svg>`,
+      'graduado-cil':`<svg width="65" height="140" viewBox="0 0 65 140"><rect x="20" y="15" width="24" height="110" fill="none" stroke="${s}" stroke-width="2.5"/><rect x="21" y="55" width="22" height="69" fill="${q}"/><rect x="10" y="125" width="44" height="6" fill="${s}"/></svg>`,
+      condensador:`<svg width="150" height="60" viewBox="0 0 150 60"><rect x="25" y="12" width="100" height="36" rx="6" fill="rgba(186,230,253,0.4)" stroke="${s}" stroke-width="2.5"/><line x1="5" y1="30" x2="145" y2="30" stroke="${s}" stroke-width="4"/><path d="M40 2V12M110 48V58" stroke="#0284c7" stroke-width="3"/></svg>`,
+      funil:`<svg width="80" height="120" viewBox="0 0 80 120"><polygon points="15,15 65,15 44,65 44,110 36,110 36,65" fill="none" stroke="${s}" stroke-width="2.5"/><polygon points="22,30 58,30 44,62 36,62" fill="${q}"/></svg>`,
+      'tubo de ensaio':`<svg width="45" height="120" viewBox="0 0 45 120"><path d="M14 15V95A8 8 0 0 0 30 95V15" fill="${q}" stroke="${s}" stroke-width="2.5"/></svg>`,
+      soxhlet:`<svg width="90" height="150" viewBox="0 0 90 150"><rect x="30" y="20" width="30" height="90" rx="4" fill="rgba(226,232,240,0.45)" stroke="${s}" stroke-width="2.5"/><rect x="35" y="45" width="20" height="45" fill="#fef08a" stroke="#ca8a04" stroke-dasharray="3 2"/><path d="M30 85H18V35H30" fill="none" stroke="${s}" stroke-width="2"/><path d="M60 95H72V45H60" fill="none" stroke="#0284c7" stroke-width="2"/><rect x="38" y="110" width="14" height="30" fill="none" stroke="${s}" stroke-width="2.5"/><text x="24" y="14" font-size="10" fill="${s}">Soxhlet</text></svg>`,
+      bunsen:`<svg width="80" height="100" viewBox="0 0 80 100"><rect x="15" y="85" width="50" height="10" fill="${s}"/><rect x="34" y="45" width="12" height="40" fill="#64748b"/><path d="M40 8Q54 28 40 44Q26 28 40 8Z" fill="#f97316"/><path d="M40 20Q47 32 40 43Q33 32 40 20Z" fill="#38bdf8"/></svg>`,
+      chapa quente:`<svg width="120" height="80" viewBox="0 0 120 80"><rect x="15" y="25" width="90" height="45" rx="6" fill="#475569"/><rect x="20" y="18" width="80" height="7" rx="2" fill="#e2e8f0" stroke="${s}"/><circle cx="38" cy="48" r="8" fill="#38bdf8"/><circle cx="82" cy="48" r="8" fill="#f97316"/><text x="26" y="13" font-size="9" fill="${s}">Agitador/Chapa</text></svg>`,
+      pHmetro:`<svg width="110" height="130" viewBox="0 0 110 130"><rect x="10" y="30" width="55" height="75" rx="6" fill="#1e293b"/><rect x="17" y="40" width="41" height="22" fill="#a7f3d0"/><text x="20" y="55" font-size="11" font-family="monospace" fill="#064e3b">pH 7.00</text><path d="M65 55Q90 55 90 80V120" fill="none" stroke="#0284c7" stroke-width="3"/><rect x="86" y="95" width="8" height="30" fill="#94a3b8"/></svg>`,
+      capô:`<svg width="160" height="190" viewBox="0 0 160 190"><rect x="15" y="15" width="130" height="165" fill="rgba(226,232,240,0.25)" stroke="${s}" stroke-width="3"/><rect x="15" y="15" width="130" height="28" fill="#475569"/><rect x="15" y="125" width="130" height="55" fill="#64748b"/><line x1="18" y1="88" x2="142" y2="88" stroke="#0284c7" stroke-width="2" stroke-dasharray="5 3"/><text x="35" y="33" font-size="10" fill="#fff">Capela Exaustão</text></svg>`,
+      argamassa:`<svg width="100" height="90" viewBox="0 0 100 90"><path d="M20 42Q20 78 50 78Q80 78 80 42Z" fill="#e2e8f0" stroke="${s}" stroke-width="2.5"/><rect x="30" y="76" width="40" height="6" fill="${s}"/><line x1="48" y1="55" x2="78" y2="14" stroke="#94a3b8" stroke-width="7" stroke-linecap="round"/></svg>`,
+      stand:`<svg width="110" height="180" viewBox="0 0 110 180"><rect x="10" y="165" width="90" height="10" fill="${s}"/><rect x="25" y="15" width="8" height="150" fill="#475569"/><line x1="25" y1="55" x2="85" y2="55" stroke="#475569" stroke-width="5"/></svg>`,
+      escala:`<svg width="110" height="80" viewBox="0 0 110 80"><rect x="25" y="15" width="60" height="6" fill="#94a3b8"/><rect x="15" y="25" width="80" height="45" rx="6" fill="#334155"/><rect x="30" y="38" width="50" height="18" fill="#a7f3d0"/><text x="34" y="51" font-size="11" font-family="monospace" fill="#064e3b">0.0000g</text></svg>`,
+      termômetro:`<svg width="35" height="140" viewBox="0 0 35 140"><rect x="14" y="10" width="7" height="105" rx="3" fill="#fff" stroke="${s}" stroke-width="2"/><circle cx="17.5" cy="120" r="9" fill="#dc2626"/><rect x="16" y="45" width="3" height="75" fill="#dc2626"/></svg>`,
+      benzeno:`<svg width="100" height="100" viewBox="0 0 100 100"><polygon points="50,10 85,30 85,70 50,90 15,70 15,30" fill="none" stroke="${c}" stroke-width="3"/><circle cx="50" cy="50" r="22" fill="none" stroke="${c}" stroke-width="2.5"/></svg>`,
+      ciclohexano:`<svg width="100" height="100" viewBox="0 0 100 100"><polygon points="50,10 85,30 85,70 50,90 15,70 15,30" fill="none" stroke="${c}" stroke-width="3"/></svg>`,
+      'arrow-rxn':`<svg width="110" height="40" viewBox="0 0 110 40"><line x1="10" y1="20" x2="95" y2="20" stroke="${c}" stroke-width="3"/><polygon points="95,13 108,20 95,27" fill="${c}"/></svg>`,
+      'arrow-eq':`<svg width="110" height="45" viewBox="0 0 110 45"><line x1="10" y1="16" x2="98" y2="16" stroke="${c}" stroke-width="2.5"/><polygon points="92,10 104,16 92,16" fill="${c}"/><line x1="12" y1="28" x2="100" y2="28" stroke="${c}" stroke-width="2.5"/><polygon points="18,34 6,28 18,28" fill="${c}"/></svg>`,
+      delta:`<svg width="60" height="60" viewBox="0 0 60 60"><polygon points="30,10 52,50 8,50" fill="none" stroke="#dc2626" stroke-width="3"/></svg>`,
+      orbital:`<svg width="90" height="50" viewBox="0 0 90 50"><path d="M45 25C20 5 5 45 45 25C85 5 70 45 45 25Z" fill="rgba(59,130,246,0.25)" stroke="#2563eb" stroke-width="2.5"/></svg>`
     };
-    img.src = dataUrl;
+    return m[t]||'';
   }
 
-  function getStampSVG(type) {
-    const liq = state.reagentColor;
-    const stroke = '#334155';
-    const svgs = {
-      'beaker': `<svg width="90" height="110" viewBox="0 0 90 110"><path d="M18 15 L18 95 Q18 102 25 102 L65 102 Q72 102 72 95 L72 15" fill="none" stroke="${stroke}" stroke-width="3"/><rect x="20" y="55" width="50" height="45" fill="${liq}"/><line x1="25" y1="40" x2="40" y2="40" stroke="${stroke}" stroke-width="2"/><line x1="25" y1="60" x2="40" y2="60" stroke="${stroke}" stroke-width="2"/><line x1="25" y1="80" x2="40" y2="80" stroke="${stroke}" stroke-width="2"/><text x="24" y="12" font-size="10" fill="${stroke}">Béquer</text></svg>`,
-      'erlenmeyer': `<svg width="100" height="115" viewBox="0 0 100 115"><polygon points="38,15 62,15 62,38 85,100 15,100 38,38" fill="none" stroke="${stroke}" stroke-width="3"/><polygon points="27,70 73,70 83,98 17,98" fill="${liq}"/><text x="20" y="12" font-size="10" fill="${stroke}">Erlenmeyer</text></svg>`,
-      'volumetric': `<svg width="95" height="125" viewBox="0 0 95 125"><circle cx="47" cy="85" r="30" fill="${liq}" stroke="${stroke}" stroke-width="3"/><rect x="41" y="15" width="12" height="42" fill="none" stroke="${stroke}" stroke-width="3"/><line x1="36" y1="35" x2="58" y2="35" stroke="#dc2626" stroke-width="2"/><text x="15" y="12" font-size="10" fill="${stroke}">Balão Vol.</text></svg>`,
-      'round-flask': `<svg width="95" height="115" viewBox="0 0 95 115"><circle cx="47" cy="75" r="32" fill="${liq}" stroke="${stroke}" stroke-width="3"/><rect x="40" y="15" width="14" height="30" fill="none" stroke="${stroke}" stroke-width="3"/></svg>`,
-      'burette': `<svg width="50" height="170" viewBox="0 0 50 170"><rect x="18" y="10" width="14" height="120" fill="${liq}" stroke="${stroke}" stroke-width="2.5"/><line x1="10" y1="138" x2="40" y2="138" stroke="#dc2626" stroke-width="4"/><polygon points="21,130 29,130 25,162" fill="${stroke}"/></svg>`,
-      'pipette': `<svg width="40" height="150" viewBox="0 0 40 150"><line x1="20" y1="10" x2="20" y2="140" stroke="${stroke}" stroke-width="3"/><ellipse cx="20" cy="75" rx="9" ry="22" fill="${liq}" stroke="${stroke}" stroke-width="2.5"/></svg>`,
-      'graduated-cyl': `<svg width="65" height="140" viewBox="0 0 65 140"><rect x="20" y="15" width="24" height="110" fill="none" stroke="${stroke}" stroke-width="2.5"/><rect x="21" y="55" width="22" height="69" fill="${liq}"/><rect x="10" y="125" width="44" height="6" fill="${stroke}"/></svg>`,
-      'condenser': `<svg width="150" height="60" viewBox="0 0 150 60"><rect x="25" y="12" width="100" height="36" rx="6" fill="rgba(186,230,253,0.4)" stroke="${stroke}" stroke-width="2.5"/><line x1="5" y1="30" x2="145" y2="30" stroke="${stroke}" stroke-width="4"/><line x1="40" y1="2" x2="40" y2="12" stroke="#0284c7" stroke-width="3"/><line x1="110" y1="48" x2="110" y2="58" stroke="#0284c7" stroke-width="3"/></svg>`,
-      'funnel': `<svg width="80" height="120" viewBox="0 0 80 120"><polygon points="15,15 65,15 44,65 44,110 36,110 36,65" fill="none" stroke="${stroke}" stroke-width="2.5"/><polygon points="22,30 58,30 44,62 36,62" fill="${liq}"/></svg>`,
-      'test-tube': `<svg width="45" height="120" viewBox="0 0 45 120"><path d="M14 15 L14 95 A8 8 0 0 0 30 95 L30 15" fill="${liq}" stroke="${stroke}" stroke-width="2.5"/></svg>`,
-      'soxhlet': `<svg width="90" height="150" viewBox="0 0 90 150"><rect x="30" y="20" width="30" height="90" rx="4" fill="rgba(226,232,240,0.45)" stroke="${stroke}" stroke-width="2.5"/><rect x="35" y="45" width="20" height="45" fill="#fef08a" stroke="#ca8a04" stroke-dasharray="3 2"/><path d="M30 85 L18 85 L18 35 L30 35" fill="none" stroke="${stroke}" stroke-width="2"/><path d="M60 95 L72 95 L72 45 L60 45" fill="none" stroke="#0284c7" stroke-width="2"/><rect x="38" y="110" width="14" height="30" fill="none" stroke="${stroke}" stroke-width="2.5"/><text x="24" y="14" font-size="10" fill="${stroke}">Soxhlet</text></svg>`,
-      'bunsen': `<svg width="80" height="100" viewBox="0 0 80 100"><rect x="15" y="85" width="50" height="10" fill="${stroke}"/><rect x="34" y="45" width="12" height="40" fill="#64748b"/><path d="M40 8 Q54 28 40 44 Q26 28 40 8 Z" fill="#f97316"/><path d="M40 20 Q47 32 40 43 Q33 32 40 20 Z" fill="#38bdf8"/></svg>`,
-      'hotplate': `<svg width="120" height="80" viewBox="0 0 120 80"><rect x="15" y="25" width="90" height="45" rx="6" fill="#475569"/><rect x="20" y="18" width="80" height="7" rx="2" fill="#e2e8f0" stroke="${stroke}"/><circle cx="38" cy="48" r="8" fill="#38bdf8"/><circle cx="82" cy="48" r="8" fill="#f97316"/><text x="26" y="13" font-size="9" fill="${stroke}">Agitador/Chapa</text></svg>`,
-      'phmeter': `<svg width="110" height="130" viewBox="0 0 110 130"><rect x="10" y="30" width="55" height="75" rx="6" fill="#1e293b"/><rect x="17" y="40" width="41" height="22" fill="#a7f3d0"/><text x="20" y="55" font-size="11" font-family="monospace" fill="#064e3b">pH 7.00</text><path d="M65 55 Q90 55 90 80 L90 120" fill="none" stroke="#0284c7" stroke-width="3"/><rect x="86" y="95" width="8" height="30" fill="#94a3b8"/></svg>`,
-      'hood': `<svg width="160" height="190" viewBox="0 0 160 190"><rect x="15" y="15" width="130" height="165" fill="rgba(226,232,240,0.25)" stroke="${stroke}" stroke-width="3"/><rect x="15" y="15" width="130" height="28" fill="#475569"/><rect x="15" y="125" width="130" height="55" fill="#64748b"/><line x1="18" y1="88" x2="142" y2="88" stroke="#0284c7" stroke-width="2" stroke-dasharray="5 3"/><text x="35" y="33" font-size="10" fill="#fff">Capela de Exaustão</text></svg>`,
-      'mortar': `<svg width="100" height="90" viewBox="0 0 100 90"><path d="M20 42 Q20 78 50 78 Q80 78 80 42 Z" fill="#e2e8f0" stroke="${stroke}" stroke-width="2.5"/><rect x="30" y="76" width="40" height="6" fill="${stroke}"/><line x1="48" y1="55" x2="78" y2="14" stroke="#94a3b8" stroke-width="7" stroke-linecap="round"/></svg>`,
-      'stand': `<svg width="110" height="180" viewBox="0 0 110 180"><rect x="10" y="165" width="90" height="10" fill="${stroke}"/><rect x="25" y="15" width="8" height="150" fill="#475569"/><line x1="25" y1="55" x2="85" y2="55" stroke="#475569" stroke-width="5"/></svg>`,
-      'scale': `<svg width="110" height="80" viewBox="0 0 110 80"><rect x="25" y="15" width="60" height="6" fill="#94a3b8"/><rect x="15" y="25" width="80" height="45" rx="6" fill="#334155"/><rect x="30" y="38" width="50" height="18" fill="#a7f3d0"/><text x="34" y="51" font-size="11" font-family="monospace" fill="#064e3b">0.0000g</text></svg>`,
-      'thermometer': `<svg width="35" height="140" viewBox="0 0 35 140"><rect x="14" y="10" width="7" height="105" rx="3" fill="#fff" stroke="${stroke}" stroke-width="2"/><circle cx="17.5" cy="120" r="9" fill="#dc2626"/><rect x="16" y="45" width="3" height="75" fill="#dc2626"/></svg>`,
-      'benzene': `<svg width="100" height="100" viewBox="0 0 100 100"><polygon points="50,10 85,30 85,70 50,90 15,70 15,30" fill="none" stroke="${state.color}" stroke-width="3"/><circle cx="50" cy="50" r="22" fill="none" stroke="${state.color}" stroke-width="2.5"/></svg>`,
-      'cyclohexane': `<svg width="100" height="100" viewBox="0 0 100 100"><polygon points="50,10 85,30 85,70 50,90 15,70 15,30" fill="none" stroke="${state.color}" stroke-width="3"/></svg>`,
-      'arrow-rxn': `<svg width="110" height="40" viewBox="0 0 110 40"><line x1="10" y1="20" x2="95" y2="20" stroke="${state.color}" stroke-width="3"/><polygon points="95,13 108,20 95,27" fill="${state.color}"/></svg>`,
-      'arrow-eq': `<svg width="110" height="45" viewBox="0 0 110 45"><line x1="10" y1="16" x2="98" y2="16" stroke="${state.color}" stroke-width="2.5"/><polygon points="92,10 104,16 92,16" fill="${state.color}"/><line x1="12" y1="28" x2="100" y2="28" stroke="${state.color}" stroke-width="2.5"/><polygon points="18,34 6,28 18,28" fill="${state.color}"/></svg>`,
-      'delta': `<svg width="60" height="60" viewBox="0 0 60 60"><polygon points="30,10 52,50 8,50" fill="none" stroke="#dc2626" stroke-width="3"/></svg>`,
-      'orbital': `<svg width="90" height="50" viewBox="0 0 90 50"><path d="M45 25 C20 5, 5 45, 45 25 C85 5, 70 45, 45 25 Z" fill="rgba(59,130,246,0.25)" stroke="#2563eb" stroke-width="2.5"/></svg>`
+  função addItem(html,x,y){
+    if(!objLayer) return;
+    const c=center(), el=document.createElement('div');
+    el.className='board-item';
+    el.style.left=`${typeof x==='number'?x:cx}px`;
+    el.style.top=`${typeof y==='number'?y:cy}px`;
+    el.style.zIndex='10';
+    el.innerHTML=`<button class="delete-item" title="Remover">✖</button>${html}`;
+    el.querySelector('.delete-item').onclick=e=>{e.stopPropagation();el.remove();};
+    let dr=false,sx,sy,ox,oy;
+    el.onpointerdown=e=>{
+      if(e.target.classList.contains('delete-item'))return;
+      dr=true;sx=e.clientX;sy=e.clientY;ox=parseFloat(el.style.left);oy=parseFloat(el.style.top);
+      try{el.setPointerCapture(e.pointerId);}catch(_){}
     };
-    return svgs[type] || '';
+    el.onpointermove=e=>{if(!dr)return;el.style.left=`${ox+(e.clientX-sx)/S.zoom}px`;el.style.top=`${oy+(e.clientY-sy)/S.zoom}px`;};
+    el.onpointerup=()=>dr=false;
+    objLayer.appendChild(el);
+    selectTool('nenhum');
   }
 
-  function createBoardItem(innerHTML, x = 220, y = 180) {
-    if (!objectsLayer) return;
-    const el = document.createElement('div');
-    el.className = 'board-item';
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.innerHTML = `<button class="delete-item" title="Remover">✖</button>${innerHTML}`;
-
-    el.querySelector('.delete-item').addEventListener('click', (e) => {
-      e.stopPropagation();
-      el.remove();
-    });
-
-    let dragging = false, startX, startY, origX, origY;
-    el.addEventListener('pointerdown', (e) => {
-      if (e.target.classList.contains('delete-item')) return;
-      dragging = true;
-      startX = e.clientX;
-      startY = e.clientY;
-      origX = parseFloat(el.style.left);
-      origY = parseFloat(el.style.top);
-      if (el.setPointerCapture && e.pointerId !== undefined) {
-        try { el.setPointerCapture(e.pointerId); } catch (_) {}
-      }
-    });
-
-    el.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const dx = (e.clientX - startX) / state.zoom;
-      const dy = (e.clientY - startY) / state.zoom;
-      el.style.left = `${origX + dx}px`;
-      el.style.top = `${origY + dy}px`;
-    });
-
-    el.addEventListener('pointerup', () => dragging = false);
-    objectsLayer.appendChild(el);
-  }
-
-  // Cálculo automático da Distribuição Eletrônica (Diagrama de Linus Pauling)
-  function getElectronConfig(z) {
-    const subshells = [
-      ['1s', 2], ['2s', 2], ['2p', 6], ['3s', 2], ['3p', 6],
-      ['4s', 2], ['3d', 10], ['4p', 6], ['5s', 2], ['4d', 10],
-      ['5p', 6], ['6s', 2], ['4f', 14], ['5d', 10], ['6p', 6],
-      ['7s', 2], ['5f', 14], ['6d', 10], ['7p', 6]
-    ];
-    let remaining = z;
-    const parts = [];
-    for (const [orb, cap] of subshells) {
-      if (remaining <= 0) break;
-      const fill = Math.min(remaining, cap);
-      parts.push(`${orb}<sup>${fill}</sup>`);
-      remaining -= fill;
-    }
-    return parts.join(' ');
-  }
-
-  // Estado Físico a 25 °C (CNTP)
-  function getPhysicalState(z) {
-    if (z === 35 || z === 80) return 'Líquido';
-    if ([1, 2, 7, 8, 9, 10, 17, 18, 36, 54, 86, 118].includes(z)) return 'Gasoso';
-    if (z >= 104) return 'Sintético';
-    return 'Sólido';
-  }
-
-  // Eletronegatividade de Pauling
-  const electronegativityMap = {
-    1:2.20, 3:0.98, 4:1.57, 5:2.04, 6:2.55, 7:3.04, 8:3.44, 9:3.98,
-    11:0.93, 12:1.31, 13:1.61, 14:1.90, 15:2.19, 16:2.58, 17:3.16,
-    19:0.82, 20:1.00, 21:1.36, 22:1.54, 23:1.63, 24:1.66, 25:1.55, 26:1.83, 27:1.88, 28:1.91, 29:1.90, 30:1.65, 31:1.81, 32:2.01, 33:2.18, 34:2.55, 35:2.96, 36:3.00,
-    37:0.82, 38:0.95, 39:1.22, 40:1.33, 41:1.60, 42:2.16, 43:1.90, 44:2.20, 45:2.28, 46:2.20, 47:1.93, 48:1.69, 49:1.78, 50:1.96, 51:2.05, 52:2.10, 53:2.66, 54:2.60,
-    55:0.79, 56:0.89, 57:1.10, 58:1.12, 59:1.13, 60:1.14, 61:1.13, 62:1.17, 63:1.20, 64:1.20, 65:1.10, 66:1.22, 67:1.23, 68:1.24, 69:1.25, 70:1.10, 71:1.27,
-    72:1.30, 73:1.50, 74:2.36, 75:1.90, 76:2.20, 77:2.20, 78:2.28, 79:2.54, 80:2.00, 81:1.62, 82:2.33, 83:2.02, 84:2.00, 85:2.20, 86:2.20,
-    87:0.70, 88:0.90, 89:1.10, 90:1.30, 91:1.50, 92:1.38, 93:1.36, 94:1.28, 95:1.13, 96:1.28, 97:1.30, 98:1.30, 99:1.30, 100:1.30, 101:1.30, 102:1.30, 103:1.30
-  };
-
-  const elements118 = [
-    [1,'H','Hidrogênio','1.008',1,1,'nonmetal'],[2,'He','Hélio','4.0026',18,1,'noble'],
-    [3,'Li','Lítio','6.94',1,2,'alkali'],[4,'Be','Berílio','9.0122',2,2,'alkaline'],[5,'B','Boro','10.81',13,2,'metalloid'],[6,'C','Carbono','12.011',14,2,'nonmetal'],[7,'N','Nitrogênio','14.007',15,2,'nonmetal'],[8,'O','Oxigênio','15.999',16,2,'nonmetal'],[9,'F','Flúor','18.998',17,2,'halogen'],[10,'Ne','Neônio','20.180',18,2,'noble'],
-    [11,'Na','Sódio','22.990',1,3,'alkali'],[12,'Mg','Magnésio','24.305',2,3,'alkaline'],[13,'Al','Alumínio','26.982',13,3,'post-transition'],[14,'Si','Silício','28.085',14,3,'metalloid'],[15,'P','Fósforo','30.974',15,3,'nonmetal'],[16,'S','Enxofre','32.06',16,3,'nonmetal'],[17,'Cl','Cloro','35.45',17,3,'halogen'],[18,'Ar','Argônio','39.948',18,3,'noble'],
-    [19,'K','Potássio','39.098',1,4,'alkali'],[20,'Ca','Cálcio','40.078',2,4,'alkaline'],[21,'Sc','Escândio','44.956',3,4,'transition'],[22,'Ti','Titânio','47.867',4,4,'transition'],[23,'V','Vanádio','50.942',5,4,'transition'],[24,'Cr','Cromo','51.996',6,4,'transition'],[25,'Mn','Manganês','54.938',7,4,'transition'],[26,'Fe','Ferro','55.845',8,4,'transition'],[27,'Co','Cobalto','58.933',9,4,'transition'],[28,'Ni','Níquel','58.693',10,4,'transition'],[29,'Cu','Cobre','63.546',11,4,'transition'],[30,'Zn','Zinco','65.38',12,4,'transition'],[31,'Ga','Gálio','69.723',13,4,'post-transition'],[32,'Ge','Germânio','72.630',14,4,'metalloid'],[33,'As','Arsênio','74.922',15,4,'metalloid'],[34,'Se','Selênio','78.971',16,4,'nonmetal'],[35,'Br','Bromo','79.904',17,4,'halogen'],[36,'Kr','Criptônio','83.798',18,4,'noble'],
-    [37,'Rb','Rubídio','85.468',1,5,'alkali'],[38,'Sr','Estrôncio','87.62',2,5,'alkaline'],[39,'Y','Ítrio','88.906',3,5,'transition'],[40,'Zr','Zircônio','91.224',4,5,'transition'],[41,'Nb','Nióbio','92.906',5,5,'transition'],[42,'Mo','Molibdênio','95.95',6,5,'transition'],[43,'Tc','Tecnécio','98',7,5,'transition'],[44,'Ru','Rutênio','101.07',8,5,'transition'],[45,'Rh','Ródio','102.91',9,5,'transition'],[46,'Pd','Paládio','106.42',10,5,'transition'],[47,'Ag','Prata','107.87',11,5,'transition'],[48,'Cd','Cádmio','112.41',12,5,'transition'],[49,'In','Índio','114.82',13,5,'post-transition'],[50,'Sn','Estanho','118.71',14,5,'post-transition'],[51,'Sb','Antimônio','121.76',15,5,'metalloid'],[52,'Te','Telúrio','127.60',16,5,'metalloid'],[53,'I','Iodo','126.90',17,5,'halogen'],[54,'Xe','Xenônio','131.29',18,5,'noble'],
-    [55,'Cs','Césio','132.91',1,6,'alkali'],[56,'Ba','Bário','137.33',2,6,'alkaline'],
-    [57,'La','Lantânio','138.91',3,9,'lanthanide'],[58,'Ce','Cério','140.12',4,9,'lanthanide'],[59,'Pr','Praseodímio','140.91',5,9,'lanthanide'],[60,'Nd','Neodímio','144.24',6,9,'lanthanide'],[61,'Pm','Promécio','145',7,9,'lanthanide'],[62,'Sm','Samário','150.36',8,9,'lanthanide'],[63,'Eu','Európio','151.96',9,9,'lanthanide'],[64,'Gd','Gadolínio','157.25',10,9,'lanthanide'],[65,'Tb','Térbio','158.93',11,9,'lanthanide'],[66,'Dy','Disprósio','162.50',12,9,'lanthanide'],[67,'Ho','Hólmio','164.93',13,9,'lanthanide'],[68,'Er','Érbio','167.26',14,9,'lanthanide'],[69,'Tm','Túlio','168.93',15,9,'lanthanide'],[70,'Yb','Itérbio','173.05',16,9,'lanthanide'],[71,'Lu','Lutécio','174.97',17,9,'lanthanide'],
-    [72,'Hf','Háfnio','178.49',4,6,'transition'],[73,'Ta','Tântalo','180.95',5,6,'transition'],[74,'W','Tungstênio','183.84',6,6,'transition'],[75,'Re','Rênio','186.21',7,6,'transition'],[76,'Os','Ósmio','190.23',8,6,'transition'],[77,'Ir','Irídio','192.22',9,6,'transition'],[78,'Pt','Platina','195.08',10,6,'transition'],[79,'Au','Ouro','196.97',11,6,'transition'],[80,'Hg','Mercúrio','200.59',12,6,'transition'],[81,'Tl','Tálio','204.38',13,6,'post-transition'],[82,'Pb','Chumbo','207.2',14,6,'post-transition'],[83,'Bi','Bismuto','208.98',15,6,'post-transition'],[84,'Po','Polônio','209',16,6,'metalloid'],[85,'At','Astato','210',17,6,'halogen'],[86,'Rn','Radônio','222',18,6,'noble'],
-    [87,'Fr','Frâncio','223',1,7,'alkali'],[88,'Ra','Rádio','226',2,7,'alkaline'],
-    [89,'Ac','Actínio','227',3,10,'actinide'],[90,'Th','Tório','232.04',4,10,'actinide'],[91,'Pa','Protactínio','231.04',5,10,'actinide'],[92,'U','Urânio','238.03',6,10,'actinide'],[93,'Np','Netúnio','237',7,10,'actinide'],[94,'Pu','Plutônio','244',8,10,'actinide'],[95,'Am','Amerício','243',9,10,'actinide'],[96,'Cm','Cúrio','247',10,10,'actinide'],[97,'Bk','Berquélio','247',11,10,'actinide'],[98,'Cf','Califórnio','251',12,10,'actinide'],[99,'Es','Einstênio','252',13,10,'actinide'],[100,'Fm','Férmio','257',14,10,'actinide'],[101,'Md','Mendelévio','258',15,10,'actinide'],[102,'No','Nobélio','259',16,10,'actinide'],[103,'Lr','Laurêncio','266',17,10,'actinide'],
-    [104,'Rf','Rutherfórdio','267',4,7,'transition'],[105,'Db','Dúbnio','268',5,7,'transition'],[106,'Sg','Seabórgio','269',6,7,'transition'],[107,'Bh','Bóhrio','270',7,7,'transition'],[108,'Hs','Hássio','277',8,7,'transition'],[109,'Mt','Meitnério','278',9,7,'transition'],[110,'Ds','Darmstádtio','281',10,7,'transition'],[111,'Rg','Roentgênio','282',11,7,'transition'],[112,'Cn','Copernício','285',12,7,'transition'],[113,'Nh','Nihônio','286',13,7,'post-transition'],[114,'Fl','Fleróvio','289',14,7,'post-transition'],[115,'Mc','Moscóvio','290',15,7,'post-transition'],[116,'Lv','Livermório','293',16,7,'post-transition'],[117,'Ts','Tenessino','294',17,7,'halogen'],[118,'Og','Oganessônio','294',18,7,'noble']
+  const EL=[
+    [1,'H','Hidrogênio',1.008,1,1,0,2.2],[2,'He','Hélio',4.0026,18,1,7,0],
+    [3,'Li','Lítio',6.94,1,2,1,0.98],[4,'Be','Berílio',9.0122,2,2,2,1.57],[5,'B','Boro',10.81,13,2,5,2.04],[6,'C','Carbono',12.011,14,2,0,2.55],[7,'N','Nitrogênio',14.007,15,2,0,3.04],[8,'O','Oxigênio',15.999,16,2,0,3.44],[9,'F','Flúor',18.998,17,2,6,3.98],[10,'Ne','Neônio',20.18,18,2,7,0],
+    [11,'Na','Sódio',22.99,1,3,1,0.93],[12,'Mg','Magnésio',24.305,2,3,2,1.31],[13,'Al','Alumínio',26.982,13,3,4,1.61],[14,'Si','Silício',28.085,14,3,5,1 9],[15,'P','Fósforo',30.974,15,3,0,2.19],[16,'S','Enxofre',32.06,16,3,0,2.58],[17,'Cl','Cloro',35.45,17,3,6,3.16],[18,'Ar','Argônio',39.948,18,3,7,0],
+    [19,'K','Potássio',39.098,1,4,1,0.82],[20,'Ca','Cálcio',40.078,2,4,2,1],[21,'Sc','Escândio',44.956,3,4,3,1.36],[22,'Ti','Titânio',47.867,4,4,3,1.54],[23,'V','Vanádio',5 0,942,5,4,3,1,63],[24,'Cr','Cromo',51,996,6,4,3,1,66],[25,'Mn','Manganês',54,938,7,4,3,1,55],[26,'Fe','Ferro',55,845,8,4,3,1,83],[27,'Co','Cobalto',58,933,9,4,3,1,88],[2 8,'Ni','Níquel',58.693,10,4,3,1.91],[29,'Cu','Cobre',63.546,11,4,3,1.9],[30,'Zn','Zinco',65.38,12,4,3,1.65],[31,'Ga','Gálio',69.723,13,4,4,1.81],[32,'Ge','Germânio',72. 63,14,4,5,2.01],[33,'As','Arsênio',74.922,15,4,5,2.18],[34,'Se','Selênio',78.971,16,4,0,2.55],[35,'Br','Bromo',79.904,17,4,6,2.96],[36,'Kr','Criptônio',83.798,18,4,7,3],
+    [37,'Rb','Rubídio',85.468,1,5,1,0.82],[38,'Sr','Estrôncio',87.62,2,5,2,0.95],[39,'Y','Ítrio',88.906,3,5,3,1.22],[40,'Zr','Zircônio',91.224,4,5,3,1.33],[41,'Nb','Nióbio' ,92.906,5,5,3,1.6],[42,'Mo','Molibdênio',95.95,6,5,3,2.16],[43,'Tc','Tecnécio',98,7,5,3,1.9],[44,'Ru','Rutênio',101.07,8,5,3,2.2],[45,'Rh','Ródio',102.91,9,5,3,2.28],[4 6,'Pd','Paládio',106.42,10,5,3,2.2],[47,'Ag','Prata',107.87,11,5,3,1.93],[48,'Cd','Cádmio',112.41,12,5,3,1.69],[49,'In','Índio',114.82,13,5,4,1.78],[50,'Sn','Estanho',1 18.71,14,5,4,1.96],[51,'Sb','Antimônio',121.76,15,5,5,2.05],[52,'Te','Telúrio',127.6,16,5,5,2.1],[53,'I','Iodo',126.9,17,5,6,2.66],[54,'Xe','Xenônio',131.29,18,5,7,2.6],
+    [55,'Cs','Césio',132.91,1,6,1,0.79],[56,'Ba','Bário',137.33,2,6,2,0.89],
+    [57,'La','Lantânio',138.91,3,9,8,1.1],[58,'Ce','Cério',140.12,4,9,8,1.12],[59,'Pr','Praseodímio',140.91,5,9,8,1.13],[60,'Nd','Neodímio',144.24,6,9,8,1.14],[61,'Pm','Promécio',145,7,9,8,1.13],[62,'Sm','Samário',150.36,8,9,8,1.17],[63,'Eu','Európio',151.96,9,9,8,1.2],[64,'Gd','Gadolínio' ,157.25,10,9,8,1.2],[65,'Tb','Térbio',158.93,11,9,8,1.1],[66,'Dy','Disprósio',162.5,12,9,8,1.22],[67,'Ho','Hólmio',164.93,13,9,8,1.23],[68,'Er' ,'Érbio',167.26,14,9,8,1.24],[69,'Tm','Túlio',168.93,15,9,8,1.25],[70,'Yb','Itérbio',173.05,16,9,8,1.1],[71,'Lu','Lutécio',174.97,17,9,8,1.27],
+    [72,'Hf','Háfnio',178.49,4,6,3,1.3],[73,'Ta','Tântalo',180.95,5,6,3,1.5],[74,'W','Tungstênio',183.84,6,6,3,2.36],[75,'Re','Rênio',186.21,7,6,3,1.9],[76,'Os','Ósmio',190.23,8,6,3,2.2],[77,'Ir','Irídio',192.22,9,6,3,2.2],[78,'Pt','Platina',195.08,10,6,3,2.28],[79,'Au','Ouro' ,196.97,11,6,3,2.54],[80,'Hg','Mercúrio',200.59,12,6,3,2],[81,'Tl','Tálio',204.38,13,6,4,1.62],[82,'Pb','Chumbo',207.2,14,6,4,2.33],[83,'Bi','Bismuto',208.98,15,6,4,2.02],[84,'Po','Polônio',209,16,6,5,2],[85,'At','Astato',210,17,6,6,2.2],[86,'Rn','Radônio',222,18,6,7,2.2],
+    [87,'Fr','Frâncio',223,1,7,1,0.7],[88,'Ra','Rádio',226,2,7,2,0.9],
+    [89,'Ac','Actínio',227,3,10,9,1.1],[90,'Th','Tório',232.04,4,10,9,1.3],[91,'Pa','Protactínio',231.04,5,10,9,1.5],[92,'U','Urânio',238.03,6,10,9,1.38],[93,'Np','Netúnio',237,7,10,9,1.36],[94,'Pu','Plutônio',244,8,10,9,1.28],[95,'Am','Amerício',243,9,10,9,1.13],[96,'Cm','Cúrio',247, 10,10,9,1.28],[97,'Bk','Berquélio',247,11,10,9,1.3],[98,'Cf','Califórnio',251,12,10,9,1.3],[99,'Es','Einstênio',252,13,10,9,1.3],[100,'Fm','Férmio',257,14,10,9,1.3],[101,'Md','Mendelévio',258,15,10,9,1.3],[102,'No','Nobélio',259,16,10,9,1.3],[103,'Lr','Laurêncio',266,17,10,9,1.3],
+    [104,'Rf','Rutherfórdio',267,4,7,3,0],[105,'Db','Dúbnio',268,5,7,3,0],[106,'Sg','Seabórgio',269,6,7,3,0],[107,'Bh','Bóhrio',270,7,7,3,0],[108,'Hs','Hássio',277,8,7,3,0],[109,'Mt','Meitnério',278,9,7,3,0],[110,'Ds','Darmstádtio',281,10,7,3,0],[111,'Rg','Roentgênio', 282,11,7,3,0],[112,'Cn','Copernício',285,12,7,3,0],[113,'Nh','Nihônio',286,13,7,4,0],[114,'Fl','Fleróvio',289,14,7,4,0],[115,'Mc','Moscóvio',290,15,7,4,0],[116,'Lv','Livermório',293,16,7,4,0],[117,'Ts','Tenessino',294,17,7,6,0],[118,'Og','Oganessônio',294,18,7,7,0]
   ];
+  const FAMS=['não metal','alcalino','alcalino','transição','pós-transição','metalóide','halógeno','nobre','lantanídeo','actinídeo'];
+  const MASS={}; EL.forEach(e=>MASS[e[1]]=e[3]);
 
-  const atomicMassMap = {};
-  elements118.forEach(([, sym, , mass]) => {
-    atomicMassMap[sym] = parseFloat(mass);
-  });
+  função pauling(z){
+    const sub=[['1s',2],['2s',2],['2p',6],['3s',2],['3p',6],['4s',2],['3d',10],['4p',6],['5s',2],['4d',10],['5p',6],['6s',2],['4f',14],['5d',10],['6p',6],['7s',2],['5f',14],['6d',10],['7p',6]];
+    let r=z, o=[];
+    for(const[k,v] of sub){if(r<=0)break;const f=Math.min(r,v);o.push(`${k}<sup>${f}</sup>`);r-=f;}
+    return o.join(' ');
+  }
 
-  function buildPeriodicTable() {
-    const ptableGrid = document.getElementById('ptable-grid');
-    if (!ptableGrid) return;
-    ptableGrid.innerHTML = '';
-
-    elements118.forEach(([z, sym, name, mass, col, row, fam]) => {
-      const cell = document.createElement('div');
-      cell.className = `el-cell ${fam}`;
-      cell.style.gridColumn = col;
-      cell.style.gridRow = row;
-      cell.innerHTML = `<span class="el-z">${z}</span><span class="el-sym">${sym}</span><span class="el-name">${name}</span>`;
-      cell.addEventListener('click', () => {
-        const config = getElectronConfig(z);
-        const physState = getPhysicalState(z);
-        const en = electronegativityMap[z] !== undefined ? electronegativityMap[z].toFixed(2) : 'N/D';
-        const cardHTML = `
-          <div class="ptable-card-item ${fam}" style="width:185px; height:auto; min-height:132px; padding:8px 10px; color:#0f172a; text-align:left; align-items:stretch;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="font-size:0.8rem; font-weight:800;">Z = ${z}</span>
-              <span style="font-size:0.75rem; font-weight:700;">${mass} u</span>
-            </div>
-            <div style="text-align:center; margin:2px 0;">
-              <div style="font-size:1.75rem; font-weight:900; line-height:1.1;">${sym}</div>
-              <div style="font-size:0.78rem; font-weight:700;">${name}</div>
-            </div>
-            <div style="font-size:0.68rem; border-top:1px solid rgba(15,23,42,0.2); padding-top:4px; margin-top:4px; line-height:1.35;">
-              <div><strong>Estado (25°C):</strong> ${physState}</div>
-              <div><strong>Eletroneg.:</strong> ${en}</div>
-              <div style="margin-top:2px;"><strong>Pauling:</strong> ${config}</div>
-            </div>
-          </div>`;
-        createBoardItem(cardHTML, 280, 160);
+  função construirTabela(){
+    const g=document.getElementById('ptable-grid'); if(!g) return; g.innerHTML='';
+    EL.forEach(([z,sym,name,mass,col,row,fi,en])=>{
+      const fam=FAMS[fi], cell=document.createElement('div');
+      cell.className=`el-cell ${fam}`; cell.style.gridColumn=col; cell.style.gridRow=row;
+      cell.innerHTML=`<span class="el-z">${z}</span><span class="el-sym">${sym}</span><span class="el-name">${name}</span>`;
+      cell.onclick=()=>{
+        const st=z===35||z===80?'Líquido':[1,2,7,8,9,10,17,18,36,54,86,118].includes(z)?'Gasoso':z>=104?'Sintético':'Sólido';
+        addItem(`<div class="ptable-card-item ${fam}" style="width:190px;height:auto;padding:8px 10px;text-align:left;align-items:stretch;">
+          <div style="display:flex;justify-content:space-between;font-size:0.78rem;font-weight:800;"><span>Z = ${z}</span><span>${mass} u</span></div>
+          <div style="text-align:center;margin:2px 0;"><div style="font-size:1.7rem;font-weight:900;line-height:1.1;">${sym}</div><div style="font-size:0.8rem;font-weight:700;">${name}</div></div>
+          <div style="font-size:0.68rem;border-top:1px solid rgba(15,23,42,0.2);padding-top:4px;margin-top:4px;line-height:1.35;">
+            <div><b>Estado (25°C):</b> ${st}</div><div><b>Eletroneg.:</b> ${en?en.toFixed(2):'N/D'}</div><div style="margin-top:2px;"><b>Pauling:</b> ${pauling(z)}</div>
+          </div></div>`);
         document.getElementById('modal-ptable').classList.add('hidden');
-      });
-      ptableGrid.appendChild(cell);
+      };
+      g.appendChild(cell);
     });
   }
 
-  function parseFormula(formula) {
-    const counts = {};
-    const regex = /([A-Z][a-z]*)(\d*)/g;
-    let m;
-    while ((m = regex.exec(formula)) !== null) {
-      const el = m[1];
-      const num = m[2] ? parseInt(m[2], 10) : 1;
-      counts[el] = (counts[el] || 0) + num;
-    }
-    return counts;
+  function parseF(f){const c={},rx=/([AZ][az]*)(\d*)/g;let m;while((m=rx.exec(f))!==null)c[m[1]]=(c[m[1]]||0)+(m[2]?+m[2]:1);return c;}
+
+  função bind(){
+    document.querySelectorAll('.mode-btn').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+    document.querySelectorAll('.tool-btn,.fs-tool-btn').forEach(b=>b.onclick=()=>selectTool(b.dataset.tool));
+    document.getElementById('layer-select')?.addEventListener('change',e=>{S.layer=e.target.value;selectTool(S.tool);});
+    document.getElementById('pen-tip')?.addEventListener('change',e=>S.tip=e.target.value);
+    document.getElementById('pen-size')?.addEventListener('input',e=>S.size=+e.target.value);
+
+    document.querySelectorAll('.color-swatch,.fs-color').forEach(s=>s.onclick=()=>{
+      document.querySelectorAll('.color-swatch,.fs-color').forEach(x=>x.classList.remove('active'));
+      s.classList.add('active'); S.color=s.dataset.color;
+    });
+    document.getElementById('custom-color')?.addEventListener('input',e=>{
+      document.querySelectorAll('.color-swatch,.fs-color').forEach(x=>x.classList.remove('active')); S.color=e.target.value;
+    });
+    document.querySelectorAll('.reagent-swatch').forEach(s=>s.onclick=()=>{
+      document.querySelectorAll('.reagent-swatch').forEach(x=>x.classList.remove('active'));
+      s.classList.add('active'); S.reagent=s.dataset.reagent;
+    });
+
+    [cBase,cNotes].forEach(c=>{if(!c)return;c.onpointerdown=down;c.onpointermove=move;c.onpointerup=up;c.onpointercancel=up;});
+
+    const clearCur=()=>{snap(S.layer);aX()?.clearRect(0,0,aC().width,aC().height);if(S.layer==='base'&&objLayer)objLayer.innerHTML='';};
+    document.getElementById('btn-undo')?.addEventListener('click',()=>undo(S.layer,true));
+    document.getElementById('fs-undo')?.addEventListener('click',()=>undo(S.layer,true));
+    document.getElementById('btn-clear-layer')?.addEventListener('click',clearCur);
+    document.getElementById('fs-clear')?.addEventListener('click',clearCur);
+
+    document.querySelectorAll('.stamp-btn').forEach(b=>b.onclick=()=>{
+      const c=center(), o=Math.floor(Math.random()*50)-25; addItem(svg(b.dataset.stamp),c.x+o,c.y+o);
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(b=>b.onclick=()=>{
+      const p=b.dataset.preset, c=center(), x=cx-140, y=cy-100;
+      if(p==='distillation'){addItem(svg('bunsen'),x+20,y+230);addItem(svg('round-flask'),x+12,y+120);addItem(svg('thermometer'),x+42,y);addItem(svg('condenser'),x+105,y+100);addItem(svg('erlenmeyer'),x+250,y+170);}
+      else if(p==='titration'){addItem(svg('stand'),x+40,y+20);addItem(svg('burette'),x+100,y);addItem(svg('erlenmeyer'),x+75,y+180);}
+      else if(p==='solution'){addItem(svg('scale'),x,y+140);addItem(svg('beaker'),x+150,y+110);addItem(svg('volumetric'),x+280,y+95);addItem(svg('pipette'),x+230,y+60);}
+      else if(p==='soxhlet-setup'){addItem(svg('hotplate'),x+20,y+245);addItem(svg('round-flask'),x+32,y+140);addItem(svg('soxhlet'),x+35,y);}
+    });
+
+    document.getElementById('btn-open-ptable')?.addEventListener('click',()=>document.getElementById('modal-ptable').classList.remove('hidden'));
+    document.getElementById('btn-open-balancer')?.addEventListener('click',()=>document.getElementById('modal-balancer').classList.remove('hidden'));
+    document.querySelectorAll('.close-modal').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).classList.add('hidden'));
+
+    let lastEq='';
+    document.getElementById('btn-run-balance')?.addEventListener('click',()=>{
+      const raw=document.getElementById('eq-input').value.trim(), box=document.getElementById('balance-result'), sb=document.getElementById('btn-send-eq-board');
+      const pts=raw.split(/->|=/); if(pts.length!==2){box.textContent='Use "->" entre reagentes e produtos.';return;}
+      const r=pts[0].split('+').map(s=>s.trim()).filter(Boolean), p=pts[1].split('+').map(s=>s.trim()).filter(Boolean), all=[...r,...p];
+      const n=all.length, pd=all.map(parseF), els=[...new Set(pd.flatMap(Object.keys))];
+      let found=null;
+      const ok=cf=>els.every(e=>r.reduce((a,_,i)=>a+(pd[i][e]||0)*cf[i],0)===p.reduce((a,_,j)=>a+(pd[r.length+j][e]||0)*cf[r.length+j],0));
+      const go=(i,cur)=>{if(found)return;if(i===n){if(ok(cur))found=[...cur];return;}for(let k=1;k<=12;k++){cur.push(k);go(i+1,cur);cur.pop();}};
+      if(n<=6) go(0,[]);
+      if(found){
+        const fmt=(a,o)=>a.map((f,i)=>`${found[o+i]>1?found[o+i]:''}${f}`).join(' + ');
+        lastEq=`${fmt(r,0)} ⟶ ${fmt(p,r.length)}`; box.textContent=`Balanceada: ${lastEq}`; sb.classList.remove('hidden');
+      }else{box.textContent='Não balanceado com coeficientes até 12.';sb.classList.add('hidden');}
+    });
+
+    document.getElementById('btn-send-eq-board')?.addEventListener('click',()=>{
+      if(!lastEq)return;
+      addItem(`<div style="font-size:26px;font-weight:800;color:${S.color};background:rgba(2,132,199,0.1);padding:8px 14px;border-radius:8px;">${lastEq}</div>`);
+      document.getElementById('modal-balancer').classList.add('hidden');
+    });
+
+    document.getElementById('btn-calc-molar')?.addEventListener('click',()=>{
+      const f=document.getElementById('molar-input').value.trim(), c=parseF(f); let tot=0;
+      for(const[e,q] of Object.entries(c)){if(!MASS[e]){document.getElementById('molar-result').textContent=`Elemento inválido: ${e}`;return;}tot+=MASS[e]*q;}
+      document.getElementById('resultado-molar').textContent=`Massa molar (${f}) = ${tot.toFixed(3)} g/mol`;
+    });
+
+    const zoom=()=>{if(stage)stage.style.transform=`scale(${S.zoom})`;document.getElementById('zoom-label').textContent=`${Math.round(S.zoom*100)}%`;};
+    document.getElementById('btn-zoom-in')?.addEventListener('click',()=>{S.zoom=Math.min(2,S.zoom+0.15);zoom();});
+    document.getElementById('btn-zoom-out')?.addEventListener('click',()=>{S.zoom=Math.max(0.5,S.zoom-0.15);zoom();});
+    document.getElementById('btn-zoom-reset')?.addEventListener('click',()=>{S.zoom=1;zoom();});
+
+    // Tela Cheia + Barra Inferior
+    const dock=document.getElementById('fs-dock');
+    const toggleFS=on=>{
+      if(on&&S.mode==='off'){alert('Selecione Aula Teórica ou Aula de Laboratório primeiro.');return;}
+      document.body.classList.toggle('board-fullscreen',on);
+      dock?.classList.toggle('hidden',!on);
+      if(on&&!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
+      else if(!on&&document.fullscreenElement) document.exitFullscreen?.().catch(()=>{});
+    };
+    document.getElementById('btn-fullscreen')?.addEventListener('click',()=>toggleFS(true));
+    document.getElementById('btn-exit-fullscreen')?.addEventListener('click',()=>toggleFS(false));
+    document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('board-fullscreen'))toggleFS(false);});
+
+    document.getElementById('btn-theme')?.addEventListener('click',e=>{document.body.classList.toggle('theme-dark');e.target.textContent=document.body.classList.contains('theme-dark')?'☀️':'🌙';});
+    document.getElementById('btn-contrast')?.addEventListener('click',()=>document.body.classList.toggle('high-contrast'));
+    document.getElementById('btn-font-scale')?.addEventListener('click',()=>{S.font=S.font>=1.2?1:+(S.font+0.1).toFixed(1);document.documentElement.style.setProperty('--font-scale',S.font);});
+
+    document.getElementById('btn-export-png')?.addEventListener('click',()=>{
+      const m=document.createElement('canvas');m.width=cBase.width;m.height=cBase.height;
+      const x=m.getContext('2d');x.fillStyle=document.body.classList.contains('theme-dark')?'#16202a':'#fff';
+      x.fillRect(0,0,m.width,m.height);x.drawImage(cBase,0,0);x.drawImage(cNotes,0,0);
+      const a=document.createElement('a');a.download=`quimiquadro-studio-${Date.now()}.png`;a.href=m.toDataURL('image/png');a.click();
+    });
+    document.getElementById('btn-export-pdf')?.addEventListener('click',()=>window.print());
   }
 
-  function applyZoom() {
-    if (stage) stage.style.transform = `scale(${state.zoom})`;
-    const zLabel = document.getElementById('zoom-label');
-    if (zLabel) zLabel.textContent = `${Math.round(state.zoom * 100)}%`;
-  }
-
-  function bindEvents() {
-    document.querySelectorAll('.mode-btn').forEach(btn => {
-      btn.addEventListener('click', () => setMode(btn.dataset.mode));
-    });
-
-    document.querySelectorAll('.tool-btn').forEach(btn => {
-      btn.addEventListener('click', () => selectTool(btn.dataset.tool));
-    });
-
-    const layerSelect = document.getElementById('layer-select');
-    if (layerSelect) {
-      layerSelect.addEventListener('change', (e) => {
-        state.layer = e.target.value;
-        selectTool(state.tool);
-      });
-    }
-
-    const penTip = document.getElementById('pen-tip');
-    if (penTip) penTip.addEventListener('change', e => state.penTip = e.target.value);
-
-    const penSize = document.getElementById('pen-size');
-    if (penSize) penSize.addEventListener('input', e => state.penSize = Number(e.target.value));
-
-    document.querySelectorAll('.color-swatch').forEach(swatch => {
-      swatch.addEventListener('click', () => {
-        document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
-        swatch.classList.add('active');
-        state.color = swatch.dataset.color;
-      });
-    });
-
-    const customColor = document.getElementById('custom-color');
-    if (customColor) {
-      customColor.addEventListener('input', e => {
-        document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
-        state.color = e.target.value;
-      });
-    }
-
-    document.querySelectorAll('.reagent-swatch').forEach(swatch => {
-      swatch.addEventListener('click', () => {
-        document.querySelectorAll('.reagent-swatch').forEach(s => s.classList.remove('active'));
-        swatch.classList.add('active');
-        state.reagentColor = swatch.dataset.reagent;
-      });
-    });
-
-    [canvasBase, canvasNotes].forEach(canvas => {
-      if (!canvas) return;
-      canvas.addEventListener('pointerdown', startDraw);
-      canvas.addEventListener('pointermove', moveDraw);
-      canvas.addEventListener('pointerup', endDraw);
-      canvas.addEventListener('pointercancel', endDraw);
-    });
-
-    const btnUndo = document.getElementById('btn-undo');
-    if (btnUndo) btnUndo.addEventListener('click', () => restoreLastSnapshot(state.layer, true));
-
-    const btnClear = document.getElementById('btn-clear-layer');
-    if (btnClear) {
-      btnClear.addEventListener('click', () => {
-        saveSnapshot(state.layer);
-        const canvas = getActiveCanvas();
-        const ctx = getActiveCtx();
-        if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
-        if (state.layer === 'base' && objectsLayer) objectsLayer.innerHTML = '';
-      });
-    }
-
-    document.querySelectorAll('.stamp-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const offset = Math.floor(Math.random() * 80);
-        createBoardItem(getStampSVG(btn.dataset.stamp), 260 + offset, 200 + offset);
-      });
-    });
-
-    document.querySelectorAll('.preset-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const p = btn.dataset.preset;
-        if (p === 'distillation') {
-          createBoardItem(getStampSVG('bunsen'), 180, 350);
-          createBoardItem(getStampSVG('round-flask'), 172, 240);
-          createBoardItem(getStampSVG('thermometer'), 202, 120);
-          createBoardItem(getStampSVG('condenser'), 265, 220);
-          createBoardItem(getStampSVG('erlenmeyer'), 410, 290);
-        } else if (p === 'titration') {
-          createBoardItem(getStampSVG('stand'), 200, 180);
-          createBoardItem(getStampSVG('burette'), 260, 160);
-          createBoardItem(getStampSVG('erlenmeyer'), 235, 340);
-        } else if (p === 'solution') {
-          createBoardItem(getStampSVG('scale'), 160, 320);
-          createBoardItem(getStampSVG('beaker'), 310, 290);
-          createBoardItem(getStampSVG('volumetric'), 440, 275);
-          createBoardItem(getStampSVG('pipette'), 390, 240);
-        } else if (p === 'soxhlet-setup') {
-          createBoardItem(getStampSVG('hotplate'), 180, 390);
-          createBoardItem(getStampSVG('round-flask'), 192, 285);
-          createBoardItem(getStampSVG('soxhlet'), 195, 145);
-        }
-      });
-    });
-
-    const btnPtable = document.getElementById('btn-open-ptable');
-    if (btnPtable) btnPtable.addEventListener('click', () => document.getElementById('modal-ptable').classList.remove('hidden'));
-
-    const btnBalancer = document.getElementById('btn-open-balancer');
-    if (btnBalancer) btnBalancer.addEventListener('click', () => document.getElementById('modal-balancer').classList.remove('hidden'));
-
-    document.querySelectorAll('.close-modal').forEach(btn => {
-      btn.addEventListener('click', () => document.getElementById(btn.dataset.close).classList.add('hidden'));
-    });
-
-    let lastBalancedEq = '';
-    const btnRunBalance = document.getElementById('btn-run-balance');
-    if (btnRunBalance) {
-      btnRunBalance.addEventListener('click', () => {
-        const raw = document.getElementById('eq-input').value.trim();
-        const resBox = document.getElementById('balance-result');
-        const sendBtn = document.getElementById('btn-send-eq-board');
-
-        const parts = raw.split(/->|=/);
-        if (parts.length !== 2) {
-          resBox.textContent = 'Formato inválido. Use "->" para separar reagentes e produtos.';
-          return;
-        }
-
-        const reactants = parts[0].split('+').map(s => s.trim()).filter(Boolean);
-        const products = parts[1].split('+').map(s => s.trim()).filter(Boolean);
-        const all = [...reactants, ...products];
-
-        const n = all.length;
-        const parsed = all.map(parseFormula);
-        const elements = [...new Set(parsed.flatMap(Object.keys))];
-
-        function checkCoeffs(coeffs) {
-          for (const el of elements) {
-            let left = 0, right = 0;
-            for (let i = 0; i < reactants.length; i++) left += (parsed[i][el] || 0) * coeffs[i];
-            for (let j = 0; j < products.length; j++) right += (parsed[reactants.length + j][el] || 0) * coeffs[reactants.length + j];
-            if (left !== right) return false;
-          }
-          return true;
-        }
-
-        let found = null;
-        function search(idx, current) {
-          if (found) return;
-          if (idx === n) {
-            if (checkCoeffs(current)) found = [...current];
-            return;
-          }
-          for (let c = 1; c <= 12; c++) {
-            current.push(c);
-            search(idx + 1, current);
-            current.pop();
-          }
-        }
-
-        if (n <= 6) search(0, []);
-
-        if (found) {
-          const fmtSide = (arr, offset) => arr.map((f, i) => `${found[offset + i] > 1 ? found[offset + i] : ''}${f}`).join(' + ');
-          lastBalancedEq = `${fmtSide(reactants, 0)} ⟶ ${fmtSide(products, reactants.length)}`;
-          resBox.textContent = `Balanceada: ${lastBalancedEq}`;
-          sendBtn.classList.remove('hidden');
-        } else {
-          resBox.textContent = 'Não foi possível balancear automaticamente com coeficientes até 12.';
-          sendBtn.classList.add('hidden');
-        }
-      });
-    }
-
-    const btnSendEq = document.getElementById('btn-send-eq-board');
-    if (btnSendEq) {
-      btnSendEq.addEventListener('click', () => {
-        if (!lastBalancedEq) return;
-        createBoardItem(`<div style="font-size:26px; font-weight:800; color:${state.color}; background:rgba(2,132,199,0.1); padding:8px 14px; border-radius:8px;">${lastBalancedEq}</div>`, 240, 140);
-        document.getElementById('modal-balancer').classList.add('hidden');
-      });
-    }
-
-    const btnCalcMolar = document.getElementById('btn-calc-molar');
-    if (btnCalcMolar) {
-      btnCalcMolar.addEventListener('click', () => {
-        const formula = document.getElementById('molar-input').value.trim();
-        const counts = parseFormula(formula);
-        let total = 0;
-        for (const [el, qty] of Object.entries(counts)) {
-          if (!atomicMassMap[el]) {
-            document.getElementById('molar-result').textContent = `Elemento inválido: ${el}`;
-            return;
-          }
-          total += atomicMassMap[el] * qty;
-        }
-        document.getElementById('molar-result').textContent = `Massa Molar (${formula}) = ${total.toFixed(3)} g/mol`;
-      });
-    }
-
-    const zIn = document.getElementById('btn-zoom-in');
-    if (zIn) zIn.addEventListener('click', () => { state.zoom = Math.min(2, state.zoom + 0.15); applyZoom(); });
-
-    const zOut = document.getElementById('btn-zoom-out');
-    if (zOut) zOut.addEventListener('click', () => { state.zoom = Math.max(0.5, state.zoom - 0.15); applyZoom(); });
-
-    const zReset = document.getElementById('btn-zoom-reset');
-    if (zReset) zReset.addEventListener('click', () => { state.zoom = 1; applyZoom(); });
-
-    const btnTheme = document.getElementById('btn-theme');
-    if (btnTheme) {
-      btnTheme.addEventListener('click', (e) => {
-        document.body.classList.toggle('theme-dark');
-        e.target.textContent = document.body.classList.contains('theme-dark') ? '☀️' : '🌙';
-      });
-    }
-
-    const btnContrast = document.getElementById('btn-contrast');
-    if (btnContrast) {
-      btnContrast.addEventListener('click', () => document.body.classList.toggle('high-contrast'));
-    }
-
-    const btnFont = document.getElementById('btn-font-scale');
-    if (btnFont) {
-      btnFont.addEventListener('click', () => {
-        state.fontScale = state.fontScale >= 1.2 ? 1 : Number((state.fontScale + 0.1).toFixed(1));
-        document.documentElement.style.setProperty('--font-scale', state.fontScale);
-      });
-    }
-
-    const btnPng = document.getElementById('btn-export-png');
-    if (btnPng) {
-      btnPng.addEventListener('click', () => {
-        const merged = document.createElement('canvas');
-        merged.width = canvasBase.width;
-        merged.height = canvasBase.height;
-        const mCtx = merged.getContext('2d');
-
-        mCtx.fillStyle = document.body.classList.contains('theme-dark') ? '#16202a' : '#ffffff';
-        mCtx.fillRect(0, 0, merged.width, merged.height);
-        mCtx.drawImage(canvasBase, 0, 0);
-        mCtx.drawImage(canvasNotes, 0, 0);
-
-        const link = document.createElement('a');
-        link.download = `quimiquadro-studio-${Date.now()}.png`;
-        link.href = merged.toDataURL('image/png');
-        link.click();
-      });
-    }
-
-    const btnPdf = document.getElementById('btn-export-pdf');
-    if (btnPdf) btnPdf.addEventListener('click', () => window.print());
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
 })();
