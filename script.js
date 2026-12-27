@@ -225,3 +225,28 @@ const fam=FAMS[fi], cell=document.createElement('div');
 cell.className=el-cell ${fam}; cell.style.gridColumn=col; cell.style.gridRow=row;
 cell.innerHTML=<span class="el-z">${z}</span><span class="el-sym">${sym}</span><span class="el-name">${name}</span>;
 cell.onclick=()=>{
+const st=z===35||z===80?'Líquido':[7, 8, 9, 10, 17, 18, 36, 54, 86, 118].includes(z)?'Gasoso':z>=104?'Sintético':'Sólido';
+addItem(<div class="ptable-card-item ${fam}" style="width:190px;height:auto;padding:8px 10px;text-align:left;align-items:stretch;"> <div style="display:flex;justify-content:space-between;font-size:0.78rem;font-weight:800;"><span>Z = ${z}</span><span>${mass} u</span></div> <div style="text-align:center;margin:2px 0;"><div style="font-size:1.7rem;font-weight:900;line-height:1.1;">${sym}</div><div style="font-size:0.8rem;font-weight:700;">${name}</div></div> <div style="font-size:0.68rem;border-top:1px solid rgba(15,23,42,0.2);padding-top:4px;margin-top:4px;line-height:1.35;"> <div><b>Estado (25°C):</b> ${st}</div><div><b>Eletroneg.:</b> ${en?en.toFixed(2):'N/D'}</div><div style="margin-top:2px;"><b>Pauling:</b> ${pauling(z)}</div> </div></div>);
+document.getElementById('modal-ptable').classList.add('hidden');
+};
+g.appendChild(cell);
+});
+}
+function parseF(f){const c={},rx=/([A-Z][a-z])(\d)/g;let m;while((m=rx.exec(f))!==null)c[m=(c[m||0)+(m?+m:1);return c;}
+function bind(){
+document.querySelectorAll('.mode-btn').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+document.querySelectorAll('.tool-btn,.fs-tool-btn').forEach(b=>b.onclick=()=>selectTool(b.dataset.tool));
+document.getElementById('layer-select')?.addEventListener('change',e=>{S.layer=e.target.value;selectTool(S.tool);});
+document.getElementById('pen-tip')?.addEventListener('change',e=>S.tip=e.target.value);
+document.getElementById('pen-size')?.addEventListener('input',e=>S.size=+e.target.value);
+document.querySelectorAll('.color-swatch,.fs-color').forEach(s=>s.onclick=()=>{
+document.querySelectorAll('.color-swatch,.fs-color').forEach(x=>x.classList.remove('active'));
+s.classList.add('active'); S.color=s.dataset.color;
+});
+document.getElementById('custom-color')?.addEventListener('input',e=>{
+document.querySelectorAll('.color-swatch,.fs-color').forEach(x=>x.classList.remove('active')); S.color=e.target.value;
+});
+document.querySelectorAll('.reagent-swatch').forEach(s=>s.onclick=()=>{
+document.querySelectorAll('.reagent-swatch').forEach(x=>x.classList.remove('active'));
+s.classList.add('active'); S.reagent=s.dataset.reagent;
+});
