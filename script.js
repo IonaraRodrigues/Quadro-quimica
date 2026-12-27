@@ -250,3 +250,31 @@ document.querySelectorAll('.reagent-swatch').forEach(s=>s.onclick=()=>{
 document.querySelectorAll('.reagent-swatch').forEach(x=>x.classList.remove('active'));
 s.classList.add('active'); S.reagent=s.dataset.reagent;
 });
+[cBase,cNotes].forEach(c=>{if(!c)return;c.onpointerdown=down;c.onpointermove=move;c.onpointerup=up;c.onpointercancel=up;});
+const clearCur=()=>{snap(S.layer);aX()?.clearRect(0,0,aC().width,aC().height);if(S.layer==='base'&&objLayer)objLayer.innerHTML='';};
+document.getElementById('btn-undo')?.addEventListener('click',()=>undo(S.layer,true));
+document.getElementById('fs-undo')?.addEventListener('click',()=>undo(S.layer,true));
+document.getElementById('btn-clear-layer')?.addEventListener('click',clearCur);
+document.getElementById('fs-clear')?.addEventListener('click',clearCur);
+document.querySelectorAll('.stamp-btn').forEach(b=>b.onclick=()=>{
+const c=center(), o=Math.floor(Math.random()*50)-25; addItem(svg(b.dataset.stamp),c.x+o,c.y+o);
+});
+document.querySelectorAll('.preset-btn').forEach(b=>b.onclick=()=>{
+const p=b.dataset.preset, c=center(), x=c.x-140, y=c.y-100;
+if(p==='distillation'){addItem(svg('bunsen'),x+20,y+230);addItem(svg('round-flask'),x+12,y+120);addItem(svg('thermometer'),x+42,y);addItem(svg('condenser'),x+105,y+100);addItem(svg('erlenmeyer'),x+250,y+170);}
+else if(p==='titration'){addItem(svg('stand'),x+40,y+20);addItem(svg('burette'),x+100,y);addItem(svg('erlenmeyer'),x+75,y+180);}
+else if(p==='solution'){addItem(svg('scale'),x,y+140);addItem(svg('beaker'),x+150,y+110);addItem(svg('volumetric'),x+280,y+95);addItem(svg('pipette'),x+230,y+60);}
+else if(p==='soxhlet-setup'){addItem(svg('hotplate'),x+20,y+245);addItem(svg('round-flask'),x+32,y+140);addItem(svg('soxhlet'),x+35,y);}
+});
+document.getElementById('btn-open-ptable')?.addEventListener('click',()=>document.getElementById('modal-ptable').classList.remove('hidden'));
+document.getElementById('btn-open-balancer')?.addEventListener('click',()=>document.getElementById('modal-balancer').classList.remove('hidden'));
+document.querySelectorAll('.close-modal').forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).classList.add('hidden'));
+let lastEq='';
+document.getElementById('btn-run-balance')?.addEventListener('click',()=>{
+const raw=document.getElementById('eq-input').value.trim(), box=document.getElementById('balance-result'), sb=document.getElementById('btn-send-eq-board');
+const pts=raw.split(/->|=/); if(pts.length!==2){box.textContent='Use "->" entre reagentes e produtos.';return;}
+const r=pts[0].split('+').map(s=>s.trim()).filter(Boolean), p=pts.split('+').map(s=>s.trim()).filter(Boolean), all=[...r, ...p];
+const n=all.length, pd=all.map(parseF), els=[...new Set(pd.flatMap(Object.keys))];
+let found=null;
+const ok=cf=>els.every(e=>r.reduce((a,,i)=>a+(pd[i][e]||0)*cf[i],0)===p.reduce((a,,j)=>a+(pd[r.length+j][e]||0)*cf[r.length+j],0));
+const go=(i,cur)=>{if(found)return;if(i===n){if(ok(cur))found=[...cur];return;}for(let k=1;k<=12;k++){cur.push(k);go(i+1,cur);cur.pop();}};
