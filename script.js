@@ -212,3 +212,16 @@ const EL=[
 ];
 const FAMS=['nonmetal','alkali','alkaline','transition','post-transition','metalloid','halogen','noble','lanthanide','actinide'];
 const MASS={}; EL.forEach(e=>MASS[e=e[3]);
+function pauling(z){
+const sub=[['1s', '2s', '2p', 6, '3s', '3p', 6, '4s', '3d', 10, '4p', 6, '5s', '4d', 10, '5p', 6, '6s', '4f', 14, '5d', 10, '6p', 6, '7s', '5f', 14, '6d', 10, '7p', 6];
+let r=z, o=[];
+for(const[k,v] of sub){if(r<=0)break;const f=Math.min(r,v);o.push(${k}<sup>${f}</sup>);r-=f;}
+return o.join(' ');
+}
+function buildPTable(){
+const g=document.getElementById('ptable-grid'); if(!g) return; g.innerHTML='';
+EL.forEach(([z,sym,name,mass,col,row,fi,en])=>{
+const fam=FAMS[fi], cell=document.createElement('div');
+cell.className=el-cell ${fam}; cell.style.gridColumn=col; cell.style.gridRow=row;
+cell.innerHTML=<span class="el-z">${z}</span><span class="el-sym">${sym}</span><span class="el-name">${name}</span>;
+cell.onclick=()=>{
