@@ -278,3 +278,47 @@ const n=all.length, pd=all.map(parseF), els=[...new Set(pd.flatMap(Object.keys))
 let found=null;
 const ok=cf=>els.every(e=>r.reduce((a,,i)=>a+(pd[i][e]||0)*cf[i],0)===p.reduce((a,,j)=>a+(pd[r.length+j][e]||0)*cf[r.length+j],0));
 const go=(i,cur)=>{if(found)return;if(i===n){if(ok(cur))found=[...cur];return;}for(let k=1;k<=12;k++){cur.push(k);go(i+1,cur);cur.pop();}};
+if(n<=6) go(0,[]);
+if(found){
+const fmt=(a,o)=>a.map((f,i)=>${found[o+i]>1?found[o+i]:''}${f}).join(' + ');
+lastEq=${fmt(r,0)} ⟶ ${fmt(p,r.length)}; box.textContent=Balanceada: ${lastEq}; sb.classList.remove('hidden');
+}else{box.textContent='Não balanceada com coeficientes até 12.';sb.classList.add('hidden');}
+});
+document.getElementById('btn-send-eq-board')?.addEventListener('click',()=>{
+if(!lastEq)return;
+addItem(<div style="font-size:26px;font-weight:800;color:${S.color};background:rgba(2,132,199,0.1);padding:8px 14px;border-radius:8px;">${lastEq}</div>);
+document.getElementById('modal-balancer').classList.add('hidden');
+});
+document.getElementById('btn-calc-molar')?.addEventListener('click',()=>{
+const f=document.getElementById('molar-input').value.trim(), c=parseF(f); let tot=0;
+for(const[e,q] of Object.entries(c)){if(!MASS[e]){document.getElementById('molar-result').textContent=Elemento inválido: ${e};return;}tot+=MASS[e]*q;}
+document.getElementById('molar-result').textContent=Massa Molar (${f}) = ${tot.toFixed(3)} g/mol;
+});
+const zoom=()=>{if(stage)stage.style.transform=scale(${S.zoom});document.getElementById('zoom-label').textContent=${Math.round(S.zoom*100)}%;};
+document.getElementById('btn-zoom-in')?.addEventListener('click',()=>{S.zoom=Math.min(2,S.zoom+0.15);zoom();});
+document.getElementById('btn-zoom-out')?.addEventListener('click',()=>{S.zoom=Math.max(0.5,S.zoom-0.15);zoom();});
+document.getElementById('btn-zoom-reset')?.addEventListener('click',()=>{S.zoom=1;zoom();});
+const dock=document.getElementById('fs-dock');
+const toggleFS=on=>{
+if(on&&S.mode==='off'){alert('Selecione Aula Teórica ou Aula de Laboratório primeiro.');return;}
+document.body.classList.toggle('board-fullscreen',on);
+dock?.classList.toggle('hidden',!on);
+if(on&&!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
+else if(!on&&document.fullscreenElement) document.exitFullscreen?.().catch(()=>{});
+};
+document.getElementById('btn-fullscreen')?.addEventListener('click',()=>toggleFS(true));
+document.getElementById('btn-exit-fullscreen')?.addEventListener('click',()=>toggleFS(false));
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&document.body.classList.contains('board-fullscreen'))toggleFS(false);});
+document.getElementById('btn-theme')?.addEventListener('click',e=>{document.body.classList.toggle('theme-dark');e.target.textContent=document.body.classList.contains('theme-dark')?'☀️':'🌙';});
+document.getElementById('btn-contrast')?.addEventListener('click',()=>document.body.classList.toggle('high-contrast'));
+document.getElementById('btn-font-scale')?.addEventListener('click',()=>{S.font=S.font>=1.2?1:+(S.font+0.1).toFixed(1);document.documentElement.style.setProperty('--font-scale',S.font);});
+document.getElementById('btn-export-png')?.addEventListener('click',()=>{
+const m=document.createElement('canvas');m.width=cBase.width;m.height=cBase.height;
+const x=m.getContext('2d');x.fillStyle=document.body.classList.contains('theme-dark')?'#16202a':'#fff';
+x.fillRect(0,0,m.width,m.height);x.drawImage(cBase,0,0);x.drawImage(cNotes,0,0);
+const a=document.createElement('a');a.download=quimiquadro-studio-${Date.now()}.png;a.href=m.toDataURL('image/png');a.click();
+});
+document.getElementById('btn-export-pdf')?.addEventListener('click',()=>window.print());
+}
+document.readyState==='loading'?document.addEventListener('DOMContentLoaded',init):init();
+})();
