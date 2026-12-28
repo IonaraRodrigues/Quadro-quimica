@@ -147,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
       se (tool === 'pen' && (info.includes('pen') || info.includes('caneta') || info.includes('✒'))) match = true;
       if (tool === 'marker' && (info.includes('marker') || info.includes('marcador') || info.includes('🖍'))) match = true;
       se (ferramenta === 'forma' && (info.includes('forma') || info.includes('forma') || info.includes('✨'))) correspondência = verdadeiro;
-      se (tool === 'text' && (info.includes('text') || info.includes('texto') || info.includes('🔤'))) match = true;
+      se (ferramenta === 'texto' && (info.includes('texto') || info.includes('texto') || info.includes('🔤'))) correspondência = verdadeiro;
       if (tool === 'eraser' && (info.includes('eraser') || info.includes('borracha') || info.includes('🧽'))) match = true;
       btn.classList.toggle('active', match);
     });
