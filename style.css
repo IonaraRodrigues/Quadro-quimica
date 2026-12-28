@@ -737,3 +737,45 @@ body.board-fullscreen .canvas-viewport {
   gap: 1rem;
   align-items: center;
 }
+/* Correção de alinhamento das células da Tabela Periódica */
+.modal-content.modal-large {
+  max-height: 90vh;
+}
+
+.ptable-grid {
+  display: grid;
+  grid-template-columns: repeat(18, minmax(46px, 1fr));
+  gap: 3px;
+  padding: 0.5rem 0.75rem 0.75rem;
+  overflow: auto;
+}
+
+.pt-cell {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 3px 2px !important;
+  line-height: 1.1 !important;
+  overflow: hidden;
+}
+
+.pt-num {
+  font-size: 0.6rem;
+  align-self: flex-start;
+  padding-left: 2px;
+}
+
+.pt-sym {
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.pt-name,
+.pt-mass {
+  font-size: 0.52rem;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
