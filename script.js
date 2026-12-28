@@ -767,4 +767,105 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   updateStatus();
+    // =========================================
+  // EXTENSÃO: TELÃO DE VÍDEO E INSPETOR DA TABELA PERIÓDICA
+  // =========================================
+  const EXTRA_DATA = {
+    1:["1s¹","Gás","2,20","-259,1 °C","-252,9 °C"], 2:["1s²","Gás","—","-272,2 °C","-268,9 °C"],
+    3:["[He] 2s¹","Sólido","0,98","180,5 °C","1342 °C"], 4:["[He] 2s²","Sólido","1,57","1287 °C","2469 °C"],
+    5:["[He] 2s² 2p¹","Sólido","2,04","2076 °C","3927 °C"], 6:["[He] 2s² 2p²","Sólido","2,55","3550 °C","4827 °C"],
+    7:["[He] 2s² 2p³","Gás","3,04","-210,0 °C","-195,8 °C"], 8:["[He] 2s² 2p⁴","Gás","3,44","-218,8 °C","-183,0 °C"],
+    9:["[He] 2s² 2p⁵","Gás","3,98","-219,7 °C","-188,1 °C"], 10:["[He] 2s² 2p⁶","Gás","—","-248,6 °C","-246,1 °C"],
+    11:["[Ne] 3s¹","Sólido","0,93","97,8 °C","883 °C"], 12:["[Ne] 3s²","Sólido","1,31","650 °C","1091 °C"],
+    13:["[Ne] 3s² 3p¹","Sólido","1,61","660,3 °C","2519 °C"], 14:["[Ne] 3s² 3p²","Sólido","1,90","1414 °C","3265 °C"],
+    15:["[Ne] 3s² 3p³","Sólido","2,19","44,2 °C","280,5 °C"], 16:["[Ne] 3s² 3p⁴","Sólido","2,58","115,2 °C","444,6 °C"],
+    17:["[Ne] 3s² 3p⁵","Gás","3,16","-101,5 °C","-34,0 °C"], 18:["[Ne] 3s² 3p⁶","Gás","—","-189,3 °C","-185,8 °C"],
+    19:["[Ar] 4s¹","Sólido","0,82","63,5 °C","759 °C"], 20:["[Ar] 4s²","Sólido","1,00","842 °C","1484 °C"],
+    26:["[Ar] 3d⁶ 4s²","Sólido","1,83","1538 °C","2862 °C"], 29:["[Ar] 3d¹⁰ 4s¹","Sólido","1,90","1084,6 °C","2562 °C"],
+    30:["[Ar] 3d¹⁰ 4s²","Sólido","1,65","419,5 °C","907 °C"], 35:["[Ar] 3d¹⁰ 4s² 4p⁵","Líquido","2,96","-7,2 °C","58,8 °C"],
+    47:["[Kr] 4d¹⁰ 5s¹","Sólido","1,93","961,8 °C","2162 °C"], 53:["[Kr] 4d¹⁰ 5s² 5p⁵","Sólido","2,66","113,7 °C","184,3 °C"],
+    79:["[Xe] 4f¹⁴ 5d¹⁰ 6s¹","Sólido","2,54","1064,2 °C","2856 °C"], 80:["[Xe] 4f¹⁴ 5d¹⁰ 6s²","Líquido","2,00","-38,8 °C","356,7 °C"],
+    82:["[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p²","Sólido","2,33","327,5 °C","1749 °C"], 92:["[Rn] 5f³ 6d¹ 7s²","Sólido","1,38","1132,2 °C","4131 °C"]
+  };
+
+  function getElementExtra(num, family, row) {
+    if (EXTRA_DATA[num]) {
+      const [config, statePhys, en, mp, bp] = EXTRA_DATA[num];
+      return { config, statePhys, en, mp, bp };
+    }
+    const period = row <= 7 ? row : (row === 9 ? 6 : 7);
+    const statePhys = num >= 100 ? "Sintético" : "Sólido";
+    const enMap = { alkali: "0,7–0,9", alkaline: "0,9–1,3", transition: "1,3–2,2", post: "1,6–2,0", metalloid: "1,9–2,2", nonmetal: "2,2–3,5", halogen: "2,2–3,9", noble: "—", lanthanide: "1,1–1,3", actinide: "1,1–1,5" };
+    return {
+      config: `Período ${period}`,
+      statePhys,
+      en: enMap[family] || "—",
+      mp: num >= 104 ? "Desconhecido" : "> 800 °C",
+      bp: num >= 104 ? "Desconhecido" : "> 1500 °C"
+    };
+  }
+
+  // Ativa o inspetor ao passar o mouse sobre os botões da Tabela Periódica
+  const ptInspector = document.getElementById('ptable-inspector');
+  document.querySelectorAll('#ptable-grid .pt-cell').forEach((cell, idx) => {
+    const elData = ELEMENTS[idx];
+    if (!elData) return;
+    const [num, sym, name, mass, family, , row] = elData;
+    const info = getElementExtra(num, family, row);
+    cell.addEventListener('mouseenter', () => {
+      if (!ptInspector) return;
+      ptInspector.innerHTML = `
+        <span><strong>${num} - ${name} (${sym})</strong></span>
+        <span>⚛️ <strong>Massa:</strong> ${mass} u</span>
+        <span>🌀 <strong>Distribuição:</strong> ${info.config}</span>
+        <span>🌡️ <strong>Estado:</strong> ${info.statePhys}</span>
+        <span>⚡ <strong>Eletroneg.:</strong> ${info.en}</span>
+        <span>🔥 <strong>Fusão:</strong> ${info.mp} | <strong>Ebulição:</strong> ${info.bp}</span>
+      `;
+    });
+  });
+
+  // Funções do Telão de Vídeo
+  function spawnVideoScreen(sourceUrl, isLocalFile) {
+    let mediaHTML = '';
+    if (isLocalFile) {
+      mediaHTML = `<video src="${sourceUrl}" controls autoplay></video>`;
+    } else {
+      const match = sourceUrl.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+      mediaHTML = match
+        ? `<iframe src="https://youtube.com{match[1]}?rel=0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`
+        : `<video src="${sourceUrl}" controls></video>`;
+    }
+    spawnBoardItem(`
+      <div class="video-screen-box">
+        <div class="video-screen-header">
+          <span>🎬 Telão de Experimento (Arraste aqui ou redimensione no canto)</span>
+        </div>
+        <div class="video-screen-body">${mediaHTML}</div>
+      </div>
+    `, 420, 140);
+  }
+
+  document.getElementById('btn-open-video')?.addEventListener('click', () => {
+    document.getElementById('modal-video')?.classList.remove('hidden');
+  });
+
+  document.getElementById('btn-insert-yt')?.addEventListener('click', () => {
+    const urlInput = document.getElementById('video-url-input');
+    const url = urlInput?.value.trim();
+    if (url) {
+      spawnVideoScreen(url, false);
+      document.getElementById('modal-video')?.classList.add('hidden');
+      urlInput.value = '';
+    }
+  });
+
+  document.getElementById('video-file-input')?.addEventListener('change', e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    spawnVideoScreen(URL.createObjectURL(file), true);
+    document.getElementById('modal-video')?.classList.add('hidden');
+    e.target.value = '';
+  });
+
 });
